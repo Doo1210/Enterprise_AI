@@ -1,0 +1,87 @@
+.workspace-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: var(--page-body-start, 16px) var(--page-control-inline, 16px) 16px;
+  list-style: none;
+}
+.workspace-card-grid > li { --card-menu-size: 28px; position: relative; min-width: 0; }
+.workspace-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+  padding: 13px;
+  color: var(--text);
+}
+.card-link { display: flex; flex-direction: column; flex: 1; gap: 8px; }
+.card-link::before { position: absolute; inset: 0; border-radius: 14px; content: ''; }
+.card-link:focus-visible { outline: none; }
+.card-link:focus-visible::before { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-heading, .card-description { position: relative; }
+.card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.card-icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--card-tint);
+  color: var(--card-ink);
+}
+.card-icon svg { stroke-width: 1.8; fill: color-mix(in srgb, currentColor 12%, transparent); }
+.card-title {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  padding-inline-end: calc(var(--card-menu-size) + 3px);
+}
+.card-title-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.card-name, .card-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card-name {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 22px;
+}
+.card-owner {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.card-title-line > .workspace-permission-badge { margin-top: 2px; }
+.card-description { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.card-count { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+@container (max-width: 920px) { .workspace-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 580px) { .workspace-card-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 380px) {
+  .workspace-card-grid { gap: 8px; padding-block-end: 12px; }
+  .workspace-card { padding-inline: 10px; }
+  .card-heading { gap: 7px; }
+  .card-name { font-size: 15px; }
+}

@@ -1,0 +1,42 @@
+.filters { flex:1; flex-wrap:nowrap }
+.type-filter { position:relative; flex:none }
+.type-filter select.filter-field { appearance:none; width:132px; padding-right:32px; cursor:pointer }
+.type-filter svg { position:absolute; right:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted) }
+.app-search { flex:0 1 224px; min-width:0 }
+.count { flex:none; margin-inline-start:auto; color:var(--muted); font-size:13px }
+.empty { text-align:center; padding:25px 18px; color:var(--muted) }
+.catalog { padding-inline-end:max(0px, var(--page-control-inline) - var(--list-gutter, 0px)) }
+table { width:100%; border-spacing:0; table-layout:fixed; font-size:13px; color:var(--text-secondary); text-align:left }
+th,td { padding:15px 14px; border-bottom:1px solid var(--line) }
+th { padding-block:11px; background:var(--surface-subtle); font-weight:550; color:var(--muted) }
+th:first-child { border-radius:8px 0 0 0 }
+th:nth-child(2),th:nth-child(3) { width:clamp(92px,13cqi,180px) }
+th:last-child { width:256px; border-radius:0 8px 0 0 }
+tbody tr:hover { background:var(--surface-subtle) }
+.summary,.name,.actions { display:flex; align-items:center; gap:12px }
+.app-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px; color:#46618b; background:#edf0f6 }
+.app-icon.agent { border-radius:50%; color:#57599a; background:#efeff7 }
+.info { min-width:0 }
+.name { gap:8px; font-size:14px; font-weight:600; color:var(--text); line-height:20px }
+.name a:first-child,.info p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.name a:hover { color:var(--accent) }
+.code-link { display:grid; place-items:center; flex:none; width:24px; height:20px; border-radius:5px; color:var(--muted) }
+.code-link:hover { background:var(--surface-hover) }
+.info p { margin-top:4px; line-height:19px; color:var(--muted) }
+.actions { gap:8px }
+@container (max-width:720px) {
+  .catalog { padding-inline-start:max(22px, var(--page-control-inline)) }
+  table,tbody { display:block }
+  thead { display:none }
+  tbody tr { display:grid; grid-template-columns:auto 1fr; gap:8px 10px; padding:14px 0; border-bottom:1px solid var(--line) }
+  td { border:0; padding:0; min-width:0 }
+  .identity,.operations { grid-column:1/-1 }
+  .info p { white-space:normal; overflow-wrap:anywhere }
+  .version { border-left:1px solid var(--line); padding-left:10px }
+  .identity+td { margin-left:48px }
+  .actions { margin-top:4px }
+}
+@container (max-width:450px) {
+  .filters { display:contents }
+  .app-search { order:1; flex:1 0 100% }
+}

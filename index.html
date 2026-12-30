@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>EnterpriseAI</title>
+    <script>
+      // 保留拆分前的收藏链接。
+      const match = location.hash.match(/^#\/(portal|studio|admin)(\/.*)?$/)
+      const target = match?.[1] || 'portal'
+      location.replace('%BASE_URL%' + target + '/' + location.search + (match?.[2] ? '#' + match[2] : ''))
+    </script>
+  </head>
+  <body><a href="%BASE_URL%portal/">应用平台</a></body>
+</html>

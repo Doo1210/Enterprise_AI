@@ -1,0 +1,39 @@
+{
+  "name": "enterprise-ai-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vue-tsc -b && vite build",
+    "build:pages": "vue-tsc -b && vite build --base=/Enterprise_AI/",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "2.3.2",
+    "@fontsource-variable/host-grotesk": "5.3.0",
+    "@fontsource-variable/instrument-sans": "5.3.0",
+    "@js-temporal/polyfill": "^0.5.1",
+    "cron-parser": "^5.10.7",
+    "element-plus": "^2.13.0",
+    "fflate": "0.8.3",
+    "js-yaml": "4.3.2",
+    "lucide-vue-next": "^0.468.0",
+    "marked": "18.0.10",
+    "pinia": "^3.0.0",
+    "rrule": "^2.8.1",
+    "vue": "^3.5.44",
+    "vue-router": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.0.0",
+    "vue-tsc": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

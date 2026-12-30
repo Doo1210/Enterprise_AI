@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Check, ChevronDown, Cpu } from 'lucide-vue-next'
+import { isConversationModel } from '@/business/modelConfiguration'
+import { usePlatformStore } from '@/business/stores/platform'
+
+const props = defineProps<{ disabled?: boolean; dropdown?: boolean; selection?: ReturnType<ReturnType<typeof usePlatformStore>['modelSelectionStatus']> }>()
+const modelId = defineModel<string>({ required: true })
+const platform = usePlatformStore()
+const models = computed(() => platform.visibleResources.filter(isConversationModel))
+const defaultModel = computed(() => props.selection ?? platform.modelSelectionStatus())
+const selectedId = computed(() => modelId.value || defaultModel.value.model?.id || '')
+const selectedModel = computed(() => models.value.find(model => model.id === selectedId.value))
+const selectedValue = computed({
+  get: () => selectedId.value,
+  set: (value: string) => { modelId.value = value },
+})
+const label = computed(() => selectedModel.value?.name ?? (modelId.value ? '原选模型已不可用' : '暂无可用模型'))
+const pickerTitle = computed(() => selectedId.value ? label.value : defaultModel.value.reason)
+const modelOptions = computed(() => models.value.map(model => {
+  const quota = platform.modelQuota(model.id)
+  return { id: model.id, label: quota.reason ? `${model.name} · ${quota.reason}` : model.name, disabled: !quota.allowed }
+}))
+const picker = ref<HTMLSelectElement>()
+const trigger = ref<HTMLButtonElement>()
+const menuOpen = ref(false)
+
+function open() {
+  if (props.dropdown) {
+    if (!trigger.value || trigger.value.disabled) return
+    trigger.value.focus()
+    if (!menuOpen.value) trigger.value.click()
+    return
+  }
+  const select = picker.value
+  if (!select || select.disabled) return
+  select.focus()
+  try {
+    select.showPicker?.()
+  } catch {
+    // Browsers that block programmatic opening still support keyboard selection.
+  }
+}
+
+defineExpose({ open })
+</script>
+
+<template>
+  <el-dropdown v-if="dropdown" class="composer-model-dropdown" trigger="click" placement="top-end" :show-arrow="false"
+    popper-class="conversation-model-popper" :disabled="disabled || !models.length"
+    @visible-change="menuOpen = $event" @command="modelId = $event">
+    <button ref="trigger" type="button" class="composer-model-trigger" aria-label="选择模型" :aria-expanded="menuOpen"
+      :title="pickerTitle" :disabled="disabled || !models.length">
+      <span>{{ label }}</span><ChevronDown :size="12" aria-hidden="true" />
+    </button>
+    <template #dropdown>
+      <el-dropdown-menu>
+        <el-dropdown-item v-for="model in modelOptions" :key="model.id" :command="model.id" :disabled="model.disabled">
+          <span class="composer-model-option">{{ model.label }}</span>
+          <Check v-if="model.id === selectedId" :size="14" class="composer-model-check" aria-label="当前设置" />
+        </el-dropdown-item>
+      </el-dropdown-menu>
+    </template>
+  </el-dropdown>
+  <label v-else class="composer-model-select" :class="{ 'is-disabled': disabled || !models.length }" :title="pickerTitle">
+    <Cpu :size="14" aria-hidden="true" />
+    <span>{{ label }}</span>
+    <ChevronDown :size="12" aria-hidden="true" />
+    <select ref="picker" v-model="selectedValue" aria-label="选择模型" :disabled="disabled || !models.length">
+      <option v-if="!selectedModel" :value="selectedId" disabled hidden>{{ label }}</option>
+      <option v-for="model in modelOptions" :key="model.id" :value="model.id" :disabled="model.disabled">{{ model.label }}</option>
+    </select>
+  </label>
+</template>
+
+<style scoped>
+.composer-model-select {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 48px;
+  max-width: min(100%, var(--composer-model-max, 224px));
+  min-height: var(--composer-model-height, 29px);
+  padding-inline: 7px;
+  border: 1px solid var(--composer-model-border, var(--line));
+  border-radius: 6px;
+  background: var(--composer-model-background, var(--surface));
+  color: var(--composer-model-color, var(--text-secondary));
+  font-size: 12px;
+}
+.composer-model-select span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-model-select svg { flex: none; }
+.composer-model-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.composer-model-select:not(.is-disabled):hover { border-color: var(--composer-model-focus, var(--line-strong)); }
+.composer-model-select:focus-within { outline: 2px solid var(--composer-model-focus, var(--accent)); outline-offset: 1px; }
+.composer-model-select.is-disabled { opacity: .6; }
+.composer-model-select select:disabled { cursor: default; }
+.composer-model-dropdown { min-width: 0; max-width: 100%; }
+.composer-model-trigger {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; min-height: 29px;
+  padding-inline: 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 13px;
+}
+.composer-model-trigger span, .composer-model-option { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-model-trigger svg { flex: none; color: var(--muted); }
+.composer-model-trigger:enabled:is(:hover, [aria-expanded='true']) { background: var(--surface-muted); color: var(--text); }
+.composer-model-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.composer-model-trigger[aria-expanded='true'] svg { rotate: 180deg; }
+.composer-model-trigger:disabled { opacity: .6; }
+.composer-model-check { flex: none; margin-inline-start: auto; color: var(--accent); }
+:global(.conversation-model-popper .el-dropdown-menu) { max-width: min(340px, calc(100vw - 28px)); }
+:global(.conversation-model-popper .el-dropdown-menu__item) { gap: 8px; }
+</style>

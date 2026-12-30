@@ -1,0 +1,84 @@
+/* 弹出菜单会挂载在 body，主题变量也需覆盖菜单。 */
+:root:has(main.smart,main > .development-page) {
+  --accent: var(--blue);
+  --action-fill: var(--accent);
+  --action-border: var(--accent);
+  --action-ink: white;
+  --action-hover: #244fd5;
+  --action-active: #173ba2;
+  --font-ui: 'Host Grotesk Variable','PingFang SC','Microsoft YaHei',sans-serif;
+  --text: #1f2329;
+  --text-secondary: #41464e;
+  --hint: #8a919f;
+  --line-strong: #c5c9d0;
+  --disabled-ink: #8a919f;
+  --disabled-fill: #f3f4f6;
+  --surface: #fff;
+  --surface-subtle: #f8f9fa;
+  --surface-muted: #f5f6f7;
+  --surface-hover: #f3f4f6;
+  --surface-pressed: #e9ebee;
+  --canvas: var(--surface);
+  --link: #245bce;
+  --palette-red: #c3323a;
+  --radius-surface: 8px;
+}
+main:has(> .development-page) { container:ide / inline-size; }
+main.smart, main:has(> .development-page) { color:var(--text); --line:#e3e7ef; --muted:#646a73; }
+main > .development-page { border-top:0; }
+.dev-path { --page-title-size:14px; font-weight:550; }
+.dev-path button { display:flex; min-width:0; align-items:center; gap:7px; }
+.dev-path .el-dropdown { min-width:0; }
+.dev-path .dev-home-icon { display:none }
+@container ide (max-width:420px) {
+  .dev-path .dev-home-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+  .dev-path .dev-home-icon { display:block }
+  .dev-path .directory-path { gap:1px }
+  .dev-path .directory-path a { padding:6px 3px }
+  .dev-path .el-dropdown button { padding-inline:1px }
+}
+.dev-path button { font-size:14px; color:var(--text); font-weight:550; padding:5px; border-radius:6px; }
+.dev-path button:hover { background:var(--surface-hover); }
+.dev-path button span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@container ide (max-width:660px) {
+  .dev-path { --page-title-size:12px; }
+  .dev-path button { gap:3px; font-size:12px; }
+}
+.icon-button { display: grid; place-items: center; width: 34px; height: 34px; color: var(--muted); border: 0; background: transparent; border-radius: 8px; }
+.icon-button:hover { background: var(--surface-hover); color: var(--text); }
+.icon-button:enabled:active { background: var(--surface-pressed); }
+.shell-sidebar-toggle {
+  position: absolute; top: 50%; left: -1px; transform: translate(-50%, -50%);
+  display: grid; place-items: center; width: 10px; height: 28px; padding: 0;
+  border: 0; border-radius: 3px; background: var(--surface-hover); color: var(--muted);
+}
+.shell-sidebar-toggle::before { content: ''; position: absolute; inset: -3px -6px; }
+.shell-sidebar-toggle:hover, .shell-sidebar-toggle:focus-visible { background: var(--surface-hover); color: var(--text); }
+.shell-sidebar-toggle:focus-visible { outline-offset: 1px; }
+.theme-primary { background: var(--action-fill); color: var(--action-ink); border: 1px solid var(--action-border); }
+.theme-primary:not(:disabled):hover { background: var(--action-hover); }
+.theme-primary:not(:disabled):active { background: var(--action-active); }
+.page-tab {
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: var(--page-tab-height, 44px);
+  padding: 0 8px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+  color: var(--muted); font-size: 14px; line-height: 1.4; white-space: nowrap;
+}
+.page-tab:hover { color: var(--text); }
+.page-tab:is([aria-current="page"], [aria-current="step"], [aria-pressed="true"], [aria-selected="true"]) {
+  border-bottom-color: var(--accent); color: var(--accent); font-weight: 650;
+}
+.el-popper.sidebar-recent-popover { width: 256px; padding: 0; border-radius: 8px; box-shadow: 0 5px 18px #1f2d4822; }
+.sidebar-recent-panel { padding: 8px; }
+.sidebar-recent-popover .sidebar-label { padding: 4px 10px 7px; }
+.sidebar-recent-scroll {
+  /* Constrain the history list so it can scroll within the popover. */
+  display: flex; flex-direction: column; max-height: min(320px, calc(100dvh - 70px));
+  overflow-y: auto; overscroll-behavior: contain; padding: 4px;
+}
+@container ide (max-width:800px) {
+  .workbench-detail .project-actions .version-action { width:30px; padding-inline:0; justify-content:center }
+  .workbench-detail .version-action span { display:none }
+}
+@container ide (max-width:490px) {
+  .development-page .project-actions .app-preview { display:none }
+}

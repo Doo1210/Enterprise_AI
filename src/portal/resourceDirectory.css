@@ -1,0 +1,70 @@
+/* Use the workspace page, segments, filters and scrolling list from business/styles.css. */
+.resource-directory { height:100%; min-width:0 }
+.resource-directory .page-title-row .detail-breadcrumbs { flex:1 1 0 }
+.resource-directory .page-title-row .directory-shortcut { flex:none }
+@container (max-width:375px) {
+  .resource-directory .page-title-row .detail-breadcrumbs { --page-title-size:16px }
+  .resource-directory .page-title-row .directory-shortcut { padding-inline:2px }
+}
+.resource-directory .directory-shortcut {
+  display:inline-flex; align-items:center; gap:6px; margin-left:auto;
+  padding:6px 9px; font-size:13px; color:var(--text-secondary); border-radius:6px
+}
+.resource-directory .directory-shortcut:hover { color:var(--accent); background:var(--soft) }
+.resource-directory .resource-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0 }
+.resource-directory .types { flex:none;}
+.resource-directory .directory-search { flex:0 1 clamp(132px,19%,240px); min-width:0 }
+.resource-directory .directory-search input::-webkit-search-cancel-button { display:none }
+.resource-directory .search-toggle { display:none }
+.resource-directory .directory-actions { flex:none; flex-wrap:nowrap }
+.resource-directory .resource-table {
+  margin-top:var(--page-body-start); padding-inline:var(--page-control-inline);
+}
+.resource-directory .resource-table:has(> .resource-grid) {
+  padding-inline-end:max(5px,calc(var(--page-control-inline) - var(--scrollbar-size)));
+  padding-bottom:16px;
+}
+.resource-directory .resource-grid {
+  display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; gap:16px
+}
+@container (min-width:700px) {
+  .resource-directory .resource-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container (min-width:1060px) {
+  .resource-directory .resource-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@container (min-width:1420px) {
+  .resource-directory .resource-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@container (max-width:520px) {
+  .resource-directory .resource-grid { gap:12px }
+}
+.resource-directory .p-empty { color:var(--muted) }
+@container (max-width:950px) {
+  .resource-directory .types { flex-basis:100%; width:max-content }
+  .resource-directory .types .page-segment { flex:1 0 auto }
+  .resource-directory .directory-search { flex-basis:clamp(140px,32%,226px) }
+}
+@container (max-width:685px) {
+  .resource-directory .directory-actions .el-button { padding-inline:10px; font-size:13px }
+  .resource-directory .directory-actions .el-icon { display:none }
+  .resource-directory .directory-actions .el-icon+span { margin-left:0 }
+}
+@container (max-width:540px) {
+  .resource-directory .types .page-segment { padding:4px 6px; font-size:12px }
+  .resource-directory .resource-toolbar { gap:5px }
+  .resource-directory .directory-search { display:none }
+  .resource-directory .search-toggle {
+    display:grid; flex:none; width:30px; height:30px; border:1px solid var(--line); border-radius:6px
+  }
+  .resource-directory .search-toggle.filtered { background:var(--soft); color:var(--accent) }
+  .resource-directory .is-searching .directory-search { display:inline-flex; flex:1 0 130px }
+  .resource-directory .is-searching .directory-actions { display:none }
+  .resource-directory .directory-actions .el-button { padding-inline:8px }
+  .resource-directory .directory-actions { gap:4px }
+}
+@container (max-width:375px) {
+  .resource-directory .types .page-segment { padding-inline:3px }
+  .resource-directory .types:has(:nth-child(8)) .page-segment { padding-inline:1px }
+  .resource-directory .directory-actions .el-button { font-size:12px; padding-inline:6px }
+}

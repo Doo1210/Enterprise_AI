@@ -1,0 +1,45 @@
+.skill-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); }
+.skill-page :deep(.page-controls) { flex: none; }
+.asset-detail-main { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; padding-bottom: 20px; overflow-y: auto; }
+.asset-detail-main > :not(.skill-package) { flex: none; }
+.skill-notice, .validation, .latest { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.65; }
+.skill-grant { color: var(--muted); font-size: 13px; margin-inline-end: 6px; }
+.skill-notice { padding: 9px 12px; border-radius: 8px; background: #fff7e8; color: #815218; }
+.skill-fields { display: grid; grid-template-columns: 25% minmax(0, 1fr) fit-content(26%); gap: 8px 20px; align-items: start; }
+.skill-fields label { display: grid; grid-template-columns: max-content minmax(0, 1fr); min-width: 0; gap: 8px; font-size: 13px; line-height: 32px; }
+.skill-fields.is-readonly :deep(.el-input__wrapper), .skill-fields.is-readonly :deep(.el-textarea__inner) {
+  background: var(--surface-muted); box-shadow: none;
+}
+.description :deep(.el-textarea__inner) { field-sizing: content; line-height: 22px; max-height: 120px; padding-right: 88px; }
+.description :deep(.el-input__count) { bottom: 9px; }
+.description:not(:focus-within) :deep(.el-input__count) { visibility: hidden; }
+.identifier { color: var(--muted); }
+.identifier input {
+  field-sizing: content; min-width: 0; height: 32px; border: 0; padding: 0; background: transparent;
+  color: var(--text-secondary); font: 13px ui-monospace, monospace; text-overflow: ellipsis;
+}
+.draft-state { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: 6px; font-size: 12px; color: var(--el-color-warning-dark-2); }
+.draft-state::before { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ''; }
+.leave-note { margin: 0; line-height: 1.6; }
+.leave-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.leave-actions .el-button { margin: 0; }
+.leave-actions .el-button:first-child { margin-inline-end: auto; }
+@media (max-width: 390px) {
+  .leave-actions { gap: 6px; }
+  .leave-actions .el-button { font-size: 13px; padding-inline: 8px; }
+}
+.validation { color: var(--el-color-danger); font-size: 13px; }
+.latest { max-height: 48vh; overflow: auto; }
+@container (580px < width <= 940px) {
+  .skill-fields { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
+  .skill-fields .description { grid-area: 2 / 1 / 3 / -1; }
+}
+@container (max-width: 580px) {
+  .skill-grant { font-size: 12px; margin-inline-end: 0; }
+  .skill-fields { grid-template-columns: minmax(0, 1fr); }
+  .description :deep(.el-textarea__inner) { padding-right: 11px; }
+  .description :deep(.el-input__count) { top: 100%; bottom: auto; margin-top: 8px; right: 0; }
+  .skill-fields:not(.is-readonly) .description:focus-within { margin-bottom: 20px; }
+  .asset-detail-main { gap: 12px; }
+  .skill-page :deep(.page-title-start) { max-width: 100%; }
+}

@@ -1,0 +1,57 @@
+.portal-ui {
+  height:100%; min-width:0; container:portal / inline-size; color:var(--ink);
+}
+.portal-ui,.portal-popup {
+  & .line { display:flex; align-items:center; gap:9px; min-width:0 }
+  & .right { margin-left:auto }
+  & .quiet { color:#738097; line-height:1.7; font-size:13px }
+  & .p-btn,& .p-link,& .p-icon { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:6px; font-size:13px; font-weight:500; white-space:nowrap; border-radius:8px; color:#495771 }
+  & .p-btn { height:34px; padding:0 13px; border:1px solid #dee4ef; background:white }
+  & .p-icon { height:30px; width:30px; color:#67758a }
+  & .p-btn:hover,& .p-icon:hover { color:var(--blue); background:#f1f5ff; border-color:#cfdcff }
+  & .p-btn.blue { color:white; background:var(--blue); border-color:var(--blue) }
+  & .p-btn.blue:hover { background:#254fda }
+  & .p-btn.soft { color:var(--blue); background:#eef3ff; border-color:transparent }
+  & .p-link { color:var(--blue) }
+  & .p-link:hover { color:#183da6 }
+  & button:disabled { opacity:.55; cursor:default }
+  & .pill { display:inline-block; white-space:nowrap; font-size:12px; color:#64728b; background:#f3f5f9; padding:3px 7px; border-radius:5px; font-weight:450 }
+  & .ok { color:#118760; background:#e7f7f1 }
+  & .pending { color:#ac6821; background:#fff5e2 }
+  & .ellipsis { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+  & .p-search { display:flex; align-items:center; gap:8px; padding:0 12px; height:36px; border:1px solid #dfe4ed; border-radius:9px; background:white; color:#7b879a; max-width:100% }
+  & .p-search input { width:100%; min-width:0; font-size:13px; color:var(--ink); outline:none }
+  & .p-search:focus-within { border-color:#799cff }
+  & input::placeholder { color:#96a0b3 }
+  & .p-select { padding:8px 10px; border:1px solid #dfe5ef; border-radius:8px; color:#44516b; background:white; font-size:13px; max-width:100% }
+  & .p-empty { text-align:center; color:var(--muted); padding:50px 12px }
+  & .p-form { display:flex; flex-direction:column; gap:17px; font-size:13px; text-align:left }
+  & .p-form label { color:#46536c; display:grid; gap:7px }
+  & .p-form :is(input,textarea,select) { padding:9px 11px; border:1px solid #dfe5ef; border-radius:8px; width:100%; min-width:0; font-size:14px; background:white; color:var(--ink) }
+  & .p-form textarea { height:100px; resize:vertical }
+  & .p-form textarea:focus { border-color:var(--blue) }
+  & .p-form p { margin:0 }
+  & .p-foot { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:6px }
+}
+.portal-page { width:min(100%,1280px); margin:auto; padding:36px clamp(24px,4cqw,58px) 50px }
+.portal-page h1 { font-size:25px; font-weight:620; margin-bottom:6px; letter-spacing:-.4px }
+.portal-page .p-heading { display:flex; align-items:center; gap:16px; justify-content:space-between; flex-wrap:wrap; margin-bottom:26px }
+.portal-page .p-tabs { display:flex; overflow-x:auto; gap:22px; box-shadow:inset 0 -1px var(--line); margin-bottom:23px }
+.p-tabs button { padding:10px 2px 13px; color:#65738a; white-space:nowrap; border-bottom:2px solid transparent }
+.p-tabs button:hover { color:var(--blue) }
+.p-tabs button[aria-pressed=true] { color:var(--blue); font-weight:590; border-bottom-color:var(--blue) }
+.p-list { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:white }
+.p-list .line-item { display:flex; align-items:center; flex-wrap:wrap; gap:13px; padding:18px 20px }
+.p-list .line-item+.line-item { border-top:1px solid var(--line) }
+.p-list .line-item:hover { background:#fafcff }
+.p-list .info { flex:1; min-width:140px; overflow-wrap:anywhere }
+.p-list .info b { font-size:14px; font-weight:570 }
+.p-list .info p { font-size:12px; color:#79859a; margin-top:5px; line-height:1.55 }
+@container portal (max-width:680px) {
+  .portal-page { padding:22px 16px 38px }
+  .portal-page .p-heading { margin-bottom:18px; gap:12px }
+  .portal-page .p-tabs { gap:16px; margin-bottom:15px }
+  .portal-page h1 { font-size:22px }
+  .p-list .line-item { padding:14px; gap:10px }
+  .p-list .info { min-width:calc(100% - 55px) }
+}

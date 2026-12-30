@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import DetailBreadcrumbs from '@/business/components/DetailBreadcrumbs.vue'
+import type { LucideIcon } from 'lucide-vue-next'
+import type { AssetType } from '@/business/assetAccess'
+import { resourceIcons } from '@/business/resourceNavigation'
+import { computed } from 'vue'
+import { ElDialog } from 'element-plus'
+
+const props = defineProps<{
+  type: AssetType
+  title: string
+  parentLabel?: string
+  context?: string
+  description?: string
+  facts?: { label: string; value: string }[]
+  icon?: LucideIcon
+  compact?: boolean
+  inline?: boolean
+  beforeClose?: (done: () => void) => void
+}>()
+const open = defineModel<boolean>({ required: true })
+const dialogProps = computed(() => props.inline ? { class: 'asset-editor-inline' } : {
+  modelValue: open.value, title: props.title, class: ['asset-dialog', { 'asset-dialog-compact': props.compact }],
+  width: props.compact ? 'min(480px, calc(100vw - 24px))' : 'min(620px, calc(100vw - 24px))',
+  appendToBody: true, alignCenter: true, beforeClose: props.beforeClose, closeOnClickModal: !props.beforeClose,
+})
+</script>
+
+<template>
+  <component :is="inline ? 'section' : ElDialog" v-bind="dialogProps" @update:model-value="open = $event">
+    <template v-if="!inline" #header="{ titleId, close }">
+      <div class="asset-dialog-heading">
+        <span v-if="!compact" class="asset-dialog-icon" aria-hidden="true"><component :is="icon ?? resourceIcons[type]" :size="22" :stroke-width="1.7" /></span>
+        <div class="asset-dialog-heading-text">
+          <p v-if="context" class="asset-dialog-context">{{ context }}</p>
+          <DetailBreadcrumbs :parent="{label:parentLabel || type,action:close}" :title="title" :title-id="titleId" heading="h2"/>
+        </div>
+      </div>
+    </template>
+    <div class="asset-dialog-content">
+      <p v-if="description" class="asset-dialog-description">{{ description }}</p>
+      <dl v-if="facts?.length" class="asset-dialog-facts">
+        <div v-for="fact in facts" :key="fact.label">
+          <dt>{{ fact.label }}</dt>
+          <dd>{{ fact.value }}</dd>
+        </div>
+      </dl>
+      <slot />
+    </div>
+    <div v-if="inline && $slots.footer" class="asset-editor-inline-footer"><slot name="footer" /></div>
+    <template v-if="!inline && $slots.footer" #footer><slot name="footer" /></template>
+  </component>
+</template>
+
+<style>
+.asset-dialog.el-dialog { --el-dialog-padding-primary: 0px; --el-dialog-border-radius: 14px; }
+.asset-dialog .el-dialog__header { margin: 0; padding: 22px 58px 18px 24px; border-bottom: 1px solid var(--line); }
+.asset-dialog .el-dialog__headerbtn { inset-block-start: 15px; inset-inline-end: 14px; width: 36px; height: 36px; }
+.asset-dialog .el-dialog__body { padding: 0; }
+.asset-dialog .el-dialog__footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line); }
+.asset-dialog .el-dialog__footer .el-button { margin: 0; }
+.asset-dialog-heading { display: flex; align-items: center; gap: 12px; color: var(--text); }
+.asset-dialog-heading-text { min-width: 0; }
+.asset-dialog-icon { display: grid; flex: none; width: 42px; height: 42px; place-items: center; border-radius: var(--radius-surface); background: var(--surface-muted); color: var(--muted); }
+.asset-dialog-context { margin: 0 0 3px; color: var(--text-secondary); font-size: 12px; }
+.asset-dialog-heading .detail-breadcrumbs { --page-title-size: 17px; }
+.asset-dialog-content { display: grid; gap: 16px; max-height: min(62vh, calc(100dvh - 175px)); overflow-y: auto; padding: 20px 24px; color: var(--text); }
+.asset-dialog-description { margin: 0; color: var(--text-secondary); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.asset-dialog-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(154px, 100%), 1fr)); gap: 12px 16px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface-muted); }
+.asset-dialog-facts dt { margin-bottom: 4px; color: var(--text-secondary); font-size: 12px; }
+.asset-dialog-facts dd { margin: 0; color: var(--text); font-weight: 620; overflow-wrap: anywhere; }
+.asset-dialog-section { display: grid; gap: 8px; padding-top: 13px; border-top: 1px solid var(--line); }
+.asset-dialog-section h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.asset-dialog-section > p { margin: 0; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+.asset-editor-inline { max-width: 820px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface); }
+.asset-editor-inline > .asset-dialog-content { max-height: none; overflow: visible; }
+.asset-editor-inline-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line); }
+.asset-editor-inline-footer .el-button { margin: 0; }
+.asset-dialog-compact .el-dialog__header { padding: 16px 50px 12px 18px; border-bottom: 0; }
+.asset-dialog-compact .asset-dialog-heading h2 { font-size: 19px; }
+.asset-dialog-compact .asset-dialog-content { gap: 12px; padding: 0 18px 16px; }
+.asset-dialog-compact .el-dialog__footer { padding: 10px 18px; }
+@media (max-width: 480px) {
+  .asset-dialog .el-dialog__header { padding: 16px 52px 14px 16px; }
+  .asset-dialog .el-dialog__headerbtn { inset-block-start: 10px; inset-inline-end: 8px; }
+  .asset-dialog-content { padding: 16px; }
+  .asset-dialog .el-dialog__footer { padding: 12px 16px; }
+  .asset-dialog-heading h2 { font-size: 18px; }
+  .asset-dialog-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; }
+}
+</style>
