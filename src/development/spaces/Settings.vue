@@ -82,7 +82,7 @@ async function leave(){
         </dl>
       </div>
       <aside><h2>空间概览</h2>
-        <RouterLink v-if="!managed&&!space.personal" to="/space/settings?tab=grants">资源授权<strong>{{ space.grants?.length??0 }}</strong><ChevronRight :size="14"/></RouterLink>
+        <RouterLink v-if="!managed&&!space.personal" to="/space/settings?tab=grants">开发授权<strong>{{ space.grants?.length??0 }}</strong><ChevronRight :size="14"/></RouterLink>
         <template v-if="managed&&space.personal">
           <p>应用<strong>{{ summary.apps }}</strong></p><p>资源<strong>{{ summary.resources }}</strong></p>
         </template>

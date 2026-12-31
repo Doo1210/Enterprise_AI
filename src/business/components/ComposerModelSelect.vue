@@ -4,10 +4,10 @@ import { Check, ChevronDown, Cpu } from 'lucide-vue-next'
 import { isConversationModel } from '@/business/modelConfiguration'
 import { usePlatformStore } from '@/business/stores/platform'
 
-const props = defineProps<{ disabled?: boolean; dropdown?: boolean; selection?: ReturnType<ReturnType<typeof usePlatformStore>['modelSelectionStatus']> }>()
+const props = defineProps<{ disabled?: boolean; dropdown?: boolean; choices?: string[]; selection?: ReturnType<ReturnType<typeof usePlatformStore>['modelSelectionStatus']> }>()
 const modelId = defineModel<string>({ required: true })
 const platform = usePlatformStore()
-const models = computed(() => platform.visibleResources.filter(isConversationModel))
+const models = computed(() => props.choices?.map(name=>({id:name,name})) ?? platform.visibleResources.filter(isConversationModel))
 const defaultModel = computed(() => props.selection ?? platform.modelSelectionStatus())
 const selectedId = computed(() => modelId.value || defaultModel.value.model?.id || '')
 const selectedModel = computed(() => models.value.find(model => model.id === selectedId.value))
@@ -18,6 +18,7 @@ const selectedValue = computed({
 const label = computed(() => selectedModel.value?.name ?? (modelId.value ? '原选模型已不可用' : '暂无可用模型'))
 const pickerTitle = computed(() => selectedId.value ? label.value : defaultModel.value.reason)
 const modelOptions = computed(() => models.value.map(model => {
+  if(props.choices)return {id:model.id,label:model.name,disabled:false}
   const quota = platform.modelQuota(model.id)
   return { id: model.id, label: quota.reason ? `${model.name} · ${quota.reason}` : model.name, disabled: !quota.allowed }
 }))

@@ -15,6 +15,8 @@ import DemoConversation from './DemoConversation.vue'
 import { usePortalDemo } from './demo'
 import { workAgent } from './catalog'
 
+const props=defineProps<{localHistory?:boolean}>()
+const emit=defineEmits<{newChat:[]}>()
 const route = useRoute()
 const demo=usePortalDemo()
 const router = useRouter()
@@ -55,6 +57,7 @@ function clearDirectory() {
 }
 function newChat() {
   drawer.value = false
+  if(props.localHistory)return emit('newChat')
   demo.choose()
   router.push(portal.newConversation(portal.agentFilter))
 }
@@ -63,6 +66,7 @@ const requestedAgent = computed(() => portal.allAgents.find(a => a.id !== portal
   (a.id === route.query.agent || workAgent(a.id) === route.query.assistant))?.id)
 watch([() => route.fullPath, requestedAgent], () => {
   drawer.value = false
+  if(props.localHistory)return
   const { view, space, folder, agent } = route.query
   if (view === 'directory') {
     const requested = active.value?.directory ?? {
@@ -94,7 +98,15 @@ watch([() => route.fullPath, requestedAgent], () => {
       :model-value="drawer" @update:model-value="drawer=$event" direction="ltr" size="min(300px,88vw)"
       :with-header="false" id="session-panel" class="session-panel" :class="{ collapsed: !narrow && collapsed }" aria-label="会话列表">
       <div class="panel-body">
-        <div v-if="demo.scene==='first'" class="first">
+        <template v-if="localHistory">
+          <div class="conversation-list-toolbar">
+            <slot name="tools"/>
+            <button class="new-session" @click="newChat" aria-label="新建会话"><NewConversationIcon/>新建会话</button>
+            <button v-if="narrow" class="panel-icon" aria-label="关闭会话抽屉" @click="drawer=false"><PanelToggleIcon expanded/></button>
+          </div>
+          <slot name="history" :close="()=>drawer=false"/>
+        </template>
+        <div v-else-if="demo.scene==='first'" class="first">
           <button class="new-session" @click="newChat"><NewConversationIcon/>新建会话</button>
           <p>暂无历史会话</p>
         </div>
@@ -116,10 +128,10 @@ watch([() => route.fullPath, requestedAgent], () => {
         </ConversationHistory>
       </div>
     </component>
-    <div v-if="demo.scene && !demo.statusOnly" class="session-detail">
+    <div v-if="!localHistory && demo.scene && !demo.statusOnly" class="session-detail">
       <DemoConversation :key="demo.page.key+demo.scene" style="flex:1;min-width:0"/>
     </div>
-    <div v-show="!demo.scene" class="session-detail">
+    <div v-show="localHistory||!demo.scene" class="session-detail">
       <slot/>
     </div>
   </div>
@@ -150,6 +162,7 @@ watch([() => route.fullPath, requestedAgent], () => {
   border:1px solid #d2d9e4; border-radius:7px; background:var(--surface); box-shadow:0 1px 3px #20345414;
   color:var(--text); font-weight:600; line-height:20px; white-space:nowrap;
 }
+.conversation-list-toolbar { display:flex; height:var(--conversation-action-size); gap:2px }
 .conversation-list-toolbar > .new-session { margin-inline-start:8px }
 .new-session:hover { background:var(--surface-hover); border-color:var(--line-strong) }
 .new-session:active { background:var(--surface-pressed); box-shadow:none }

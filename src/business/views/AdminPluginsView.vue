@@ -86,7 +86,7 @@ const pageParents = computed(() => {
   const path = groupPath(groups.value, projectId.value)
   if (!path.length && directoryOpen.value) return undefined
   if (directoryOpen.value) path.pop()
-  return [{ label: '资源包管理', to: groupLocation('', !projectId.value && !directoryOpen.value) },
+  return [{ label: '插件管理', to: groupLocation('', !projectId.value && !directoryOpen.value) },
     ...path.map(group => ({ label: group.name, to: groupLocation(group.id, group.id === projectId.value) }))]
 })
 
@@ -641,12 +641,12 @@ async function confirmMaintenance() {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset plugin-page" :class="{ 'list-page': directoryOpen }" aria-label="运行包">
-    <PageHeader admin-tabs :title="selected?.name ?? (directoryOpen ? activeProject?.name ?? '插件管理' : '插件详情')" :parent="pageParents"
+  <section class="page-surface page-with-control-inset plugin-page" :class="{ 'list-page': directoryOpen }" aria-label="插件管理">
+    <PageHeader :title="selected?.name ?? (directoryOpen ? activeProject?.name ?? '插件管理' : '插件详情')" :parent="pageParents"
       :class="{ 'plugin-detail-controls': selected }">
       <template v-if="directoryOpen && admin.canManagePlatform" #actions>
         <el-button v-if="!activeProject" :icon="PackagePlus" @click="directory?.create()">新建插件包</el-button>
-        <el-button type="primary" :icon="Upload" @click="openImport()">导入运行包</el-button>
+        <el-button type="primary" :icon="Upload" @click="openImport()">导入插件</el-button>
       </template>
       <template v-else-if="selected && selectedBundle" #actions>
         <RouterLink v-if="admin.canVisitAdmin('admin-activity') && isAdminRunLocation(route.query.returnTo)"
@@ -801,7 +801,7 @@ async function confirmMaintenance() {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="editor" :before-close="closeEditor" :title="importTarget ? '升级运行包' : '导入运行包'" class="organization-dialog"
+    <el-dialog v-model="editor" :before-close="closeEditor" :title="importTarget ? '升级插件' : '导入插件'" class="organization-dialog"
       :show-close="!registering" :close-on-press-escape="!registering" :close-on-click-modal="!registration"
       :width="delivery && !registration ? 'min(800px, calc(100vw - 28px))' : 'min(580px, calc(100vw - 28px))'"
       align-center append-to-body @closed="promptAuthorizationUpgrade">

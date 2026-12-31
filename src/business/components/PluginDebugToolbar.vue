@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { CodeXml, GripVertical, RefreshCw, Square } from 'lucide-vue-next'
+import { CodeXml, GripVertical, RefreshCw, Square, Maximize, Minimize, Activity, ChevronRight, Bug } from 'lucide-vue-next'
 import { projectLink } from '@/business/pluginProjects'
 
-defineProps<{ projectId: string; docked?: boolean }>()
-defineEmits<{ reload: []; stop: [] }>()
+defineProps<{ projectId: string; docked?: boolean; application?: boolean; hasError?:boolean; fullscreen?:boolean; panelOpen?:boolean }>()
+const folded = ref(false)
+defineEmits<{ reload: []; stop: []; back: []; panel: []; fullscreen: [] }>()
 
 const bar = ref<HTMLElement>()
 const position = defineModel<{ left: number; top: number }>()
@@ -13,7 +14,7 @@ let observer: ResizeObserver | undefined
 
 function move(left: number, top: number) {
   const el = bar.value!
-  const area = el.closest('main')!
+  const area = el.closest('[data-debug-area],main')!
   const clamp = (n: number, limit: number) => Math.max(8, Math.min(n, limit - 8))
   left = clamp(left, area.clientWidth - el.offsetWidth)
   top = clamp(top, area.clientHeight - el.offsetHeight)
@@ -40,17 +41,22 @@ function step(event: KeyboardEvent) {
 
 onMounted(() => {
   const el = bar.value!
+  const area=el.closest('[data-debug-area],main')!
+  let narrow=false
   observer = new ResizeObserver(() => {
+    const compact=area.hasAttribute('data-debug-area') && area.clientWidth<610
+    if(compact!==narrow)folded.value=compact
+    narrow=compact
     if (position.value) move(position.value.left, position.value.top)
   })
   observer.observe(el)
-  observer.observe(el.closest('main')!)
+  observer.observe(area)
 })
 onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div class="debug-layer" :class="{ moved: position, docked }">
+  <div class="debug-layer" :class="{ moved: position, docked, application, folded }">
     <div ref="bar" role="group" aria-label="调试工具栏" class="debug-toolbar" :class="{ dragging: drag }"
       :style="position && { left: position.left + 'px', top: position.top + 'px' }">
       <button class="grip" type="button" aria-label="移动调试工具栏" title="拖动或使用方向键移动，双击或按回车复位"
@@ -58,16 +64,28 @@ onBeforeUnmount(() => observer?.disconnect())
         @keydown="step" @dblclick="position = undefined" @keydown.enter.prevent="position = undefined" @keydown.space.prevent="position = undefined">
         <GripVertical :size="16" />
       </button>
+      <template v-if="!folded">
       <button type="button" class="command" aria-label="重新加载" title="重新加载" @click="$emit('reload')">
         <RefreshCw :size="15" /><span>重新加载</span>
       </button>
+      <template v-if="application">
+        <button class="command tool" :class="{issue:hasError}" :aria-pressed="panelOpen" :aria-expanded="panelOpen" title="运行追踪" aria-label="运行追踪" @click="$emit('panel')"><Activity :size="16"/><span>运行追踪</span></button>
+        <button class="command tool" :title="fullscreen?'退出全屏':'全屏预览'" :aria-label="fullscreen?'退出全屏':'全屏预览'" @click="$emit('fullscreen')"><component :is="fullscreen?Minimize:Maximize" :size="15"/></button>
+      </template>
       <button type="button" class="command stop" aria-label="停止调试" title="停止调试" @click="$emit('stop')">
         <Square :size="12" fill="currentColor" /><span>停止调试</span>
       </button>
       <i aria-hidden="true" />
-      <RouterLink class="command" :to="projectLink(projectId)" aria-label="返回开发" title="返回开发">
+      <button v-if="application" class="command" aria-label="返回开发" title="返回开发" @click="$emit('back')">
+        <CodeXml :size="16" /><span>返回开发</span>
+      </button>
+      <RouterLink v-else class="command" :to="projectLink(projectId)" aria-label="返回开发" title="返回开发">
         <CodeXml :size="16" /><span>返回开发</span>
       </RouterLink>
+      </template>
+      <button v-if="application" class="command tool" :class="{issue:hasError&&folded}" :aria-label="folded?'展开调试工具栏':'收起调试工具栏'" :title="folded?'展开调试工具栏':'收起调试工具栏'" @click="folded=!folded">
+        <component :is="folded?Bug:ChevronRight" :size="15"/>
+      </button>
     </div>
   </div>
 </template>
@@ -81,6 +99,10 @@ onBeforeUnmount(() => observer?.disconnect())
   background:var(--surface); border-radius:11px; box-shadow:0 2px 5px #172b4d0b,0 4px 15px #172b4d12;
   user-select:none;
 }
+.tool { padding:0 7px }
+.tool.issue { position:relative }
+.tool.issue::after { content:''; position:absolute; width:6px; height:6px; border-radius:50%; top:3px; right:3px; background:var(--palette-red) }
+.tool[aria-pressed=true] { color:var(--accent); background:var(--soft) }
 .moved .debug-toolbar { right:auto; }
 .debug-layer.docked { position:static; height:auto; container-type:normal; }
 .docked:not(.moved) .debug-toolbar { position:static; padding:0 8px 0 0; box-shadow:none; border:0; border-radius:0; border-right:1px solid var(--line); }
@@ -111,5 +133,15 @@ i { height:16px; width:1px; margin:0 3px; background:var(--line-strong); }
 @container (min-width: 350px) and (max-width: 600px) {
   .docked:not(.moved) .command { width:auto; padding-inline:6px; }
   .docked:not(.moved) .command span { display:inline; }
+}
+.application:not(.moved) .debug-toolbar { top:var(--debug-top,4px); right:var(--debug-right,56px); padding-block:2px }
+.application .command, .application .grip { height:30px }
+@container (max-width:950px) {
+  .application .command span { display:none }
+  .application .command { width:32px; padding:0 }
+}
+@container (max-width:609px) {
+  .application.folded .grip { display:none }
+  .application:not(.moved,.folded) .debug-toolbar { top:var(--debug-below,46px); right:calc(50% - 124px) }
 }
 </style>

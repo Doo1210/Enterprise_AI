@@ -3,9 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useResourceManagementStore } from '@/business/stores/resourceManagement'
 import { portalAuthorizedCount, resourceCardStatus } from '@/business/resourceCard'
 import { useRoute, useRouter } from 'vue-router'
-import ResourceTable from '@/development/resources/ResourceTable.vue'
-import MoreActions from '@/development/resources/MoreActions.vue'
-import { Plus, Cable } from 'lucide-vue-next'
+import StudioCatalog from '@/development/resources/StudioCatalog.vue'
+import { Plus } from 'lucide-vue-next'
 import { matchesProject, useDevelopmentPlugins } from '@/business/useDevelopmentPlugins'
 import DevelopmentPluginCard from '@/business/components/DevelopmentPluginCard.vue'
 import AssistantCard from '@/business/components/AssistantCard.vue'
@@ -51,7 +50,8 @@ const search = computed({
 const matches = (name: string, description: string, importLabel: string) =>
   `${name} ${description} ${importLabel}`.toLowerCase().includes(search.value.trim().toLowerCase())
 const visibleConnectors = computed(() => (props.mcpOnly ? access.mcpDirectory : access.connectorDirectory)
-  .filter(item => (studioMcp.value || matches(item.name, item.description, item.importLabel))
+  .filter(item => studioMcp.value ? !!item.personal !== (mcpTab.value === 'shared')
+    : matches(item.name, item.description, item.importLabel)
     && (mcpTab.value !== 'mine' || item.owned) && (mcpTab.value !== 'shared' || !item.owned))
   .map(item => ({ ...item, memberCredential: item.type === 'MCP' && !item.personal && !item.suspended && needsMemberCredential(item.id),
     account: item.type !== 'MCP' ? accounts.inspect(item.id) : undefined })))
@@ -96,24 +96,26 @@ const debugging = computed(() => plugins.value.filter(p => !props.mcpOnly && !di
 </script>
 
 <template>
-  <ResourceTable v-if="studioMcp" title="MCP" noun="MCP 服务" :icon="Cable" :columns="['服务来源','可用工具']"
-    :rows="visibleConnectors" :category="origin" :filters="['全部来源','个人接入','成员共享','企业授权']"
-    :describe="row=>({name:row.name,description:row.description||row.importLabel,extra:row.importLabel})" @open="row=>row.suspended?ElMessage.warning('服务已停用'):open(row.id)">
+  <StudioCatalog v-if="studioMcp" title="MCP" :rows="visibleConnectors" :category="origin"
+    :filters="mcpTab==='shared'?undefined:['全部来源','个人接入','成员共享']"
+    :describe="row=>[row.name,row.description,row.importLabel]">
     <template #actions><el-button type="primary" :icon="Plus" @click="importingMcp=true">导入 MCP 服务</el-button></template>
-    <template #first="{row}">{{ origin(row) }}</template>
-    <template #second="{row}">
-      <span :title="row.unavailableReason">{{ row.suspended?'已停用':row.unavailableReason?'暂不可用':access.mcpToolLabel(row.id,row.tools.length) }}</span>
+    <template #default="{row}">
+      <AssistantCard class="object" :name="row.name" :description="row.description||row.importLabel" kind="MCP"
+        :grant="row.grant" :authorized-count="portalAuthorizedCount(row.authorizedCount)"
+        :metadata="access.mcpToolLabel(row.id,row.tools.length)" :status="row.suspended?'已停用':undefined"
+        :unavailable-reason="row.unavailableReason" :opens-dialog="!row.suspended" @open="open(row.id)">
+        <template v-if="row.owned" #actions>
+          <AssistantCardAction kind="edit" text="编辑服务" label="编辑服务" :name="row.name" @click="open(row.id,true)"/>
+          <AssistantCardAction kind="grant" :name="row.name" @click="shareMcp(row.id)"/>
+        </template>
+        <template #more>
+          <el-dropdown-item v-if="row.memberCredential" @click="credentialId=row.id">{{ platform.connectorAccess(row.id).hasCredential?'更新本人凭据':'绑定本人凭据' }}</el-dropdown-item>
+          <el-dropdown-item class="danger-action" @click="removeMcp(row)">{{ row.owned?'删除服务':'移除服务' }}</el-dropdown-item>
+        </template>
+      </AssistantCard>
     </template>
-    <template #operations="{row}">
-      <AssistantCardAction kind="view" label="查看详情" text="查看详情" :name="row.name" :disabled-reason="row.suspended?'服务已停用':''" @click="open(row.id)"/>
-      <AssistantCardAction v-if="row.owned" kind="edit" label="编辑服务" :name="row.name" @click="open(row.id,true)"/>
-      <MoreActions :name="row.name">
-        <el-dropdown-item v-if="row.owned" @click="shareMcp(row.id)">管理授权</el-dropdown-item>
-        <el-dropdown-item v-if="row.memberCredential" @click="credentialId=row.id">{{ platform.connectorAccess(row.id).hasCredential?'更新本人凭据':'绑定本人凭据' }}</el-dropdown-item>
-        <el-dropdown-item class="danger-action" @click="removeMcp(row)">{{ row.owned?'删除服务':'移除服务' }}</el-dropdown-item>
-      </MoreActions>
-    </template>
-  </ResourceTable>
+  </StudioCatalog>
   <AssetCatalog v-else v-model:search="search" :type="mcpOnly ? 'MCP' : '连接器'" :discover="discover" :search-label="`搜索${title}`" :count="visibleConnectors.length + debugging.length">
     <template v-if="mcpOnly" #actions>
       <el-button type="primary" :icon="Plus" @click="importingMcp = true">导入 MCP 服务</el-button>

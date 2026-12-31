@@ -75,10 +75,26 @@ main > .development-page { border-top:0; }
   display: flex; flex-direction: column; max-height: min(320px, calc(100dvh - 70px));
   overflow-y: auto; overscroll-behavior: contain; padding: 4px;
 }
-@container ide (max-width:800px) {
+.workbench-detail .project-actions .el-button { margin:0; flex:none }
+@container ide (max-width:1100px) {
+  .workbench-detail .lc-live { display:none }
+}
+@container ide (max-width:980px) {
   .workbench-detail .project-actions .version-action { width:30px; padding-inline:0; justify-content:center }
   .workbench-detail .version-action span { display:none }
 }
+@container ide (max-width:660px) {
+  .development-page.workbench-detail .project-bar { flex-wrap:wrap; padding-block:5px; row-gap:5px }
+  .workbench-detail .project-bar .bar-actions { display:contents }
+  .workbench-detail .dev-path { margin-right:auto }
+  .workbench-detail .bar-actions > .separator { display:none }
+  .workbench-detail .project-actions { order:1; flex:1 0 100%; justify-content:flex-end }
+  .workbench-detail .project-actions .el-button { padding-inline:8px }
+}
 @container ide (max-width:490px) {
   .development-page .project-actions .app-preview { display:none }
+  .workbench-detail .project-actions .el-button { padding-inline:5px }
+  .workbench-detail .project-actions .el-button .el-icon { display:none }
+  .workbench-detail .project-actions .el-button span { margin-left:0 }
+  .workbench-detail .project-actions { flex-wrap:wrap }
 }

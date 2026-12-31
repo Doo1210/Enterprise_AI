@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EnterprisePreview from '@/development/lifecycle/EnterprisePreview.vue'
 import WorkbenchRecords from '@/business/components/WorkbenchRecords.vue'
 import DetailBreadcrumbs from '@/business/components/DetailBreadcrumbs.vue'
 import PageHeader from '@/business/components/PageHeader.vue'
@@ -85,7 +86,8 @@ watch([workbenchId, () => store.currentUser?.id], () => {
 <template>
   <section class="page-surface workbench-page page-with-control-inset" :aria-label="workbench?.name ?? '工作台'">
     <template v-if="workbench">
-      <EtDesignWorkbench v-if="isDesignCanvas" :key="store.currentUser.id" :page-title="workbench.name" />
+      <EnterprisePreview v-if="workbench.studio" :key="workbench.id" :view="workbench.studio.view"/>
+      <EtDesignWorkbench v-else-if="isDesignCanvas" :key="store.currentUser.id" :page-title="workbench.name" />
       <DesignStudioWorkbench v-else-if="isDesignStudio" :key="store.currentUser.id" :user-id="store.currentUser.id" :page-title="workbench.name" />
       <AoWorkbench v-else-if="workbench.id === AO_WORKBENCH_ID" :key="store.currentUser.id" :user-id="store.currentUser.id" :page-title="workbench.name" />
       <EidWorkbench v-else-if="workbench.id === EID_WORKBENCH_ID" :key="store.currentUser.id" :user-id="store.currentUser.id" :page-title="workbench.name" />

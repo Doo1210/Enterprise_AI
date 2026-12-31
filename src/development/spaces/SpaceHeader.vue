@@ -7,7 +7,7 @@ defineProps<{managed?:Space;title:string}>()
 const route=useRoute()
 </script>
 <template>
-  <PageHeader :title="managed?.name??title" :parent="managed?{label:'开发空间',to:{query:{...route.query,space:undefined,tab:undefined,kind:undefined}}}:title==='资源授权'?{label:'空间设置',to:'/space/settings'}:undefined">
+  <PageHeader :title="managed?.name??title" :parent="managed?{label:'开发空间',to:{query:{...route.query,space:undefined,tab:undefined,kind:undefined}}}:title==='开发授权'?{label:'空间设置',to:'/space/settings'}:undefined">
     <template v-if="managed?.disabled" #after-title><span class="paused">已停用</span></template>
     <template v-if="$slots.actions" #actions><slot name="actions"/></template>
     <nav v-if="managed" class="page-tabs" aria-label="空间管理">

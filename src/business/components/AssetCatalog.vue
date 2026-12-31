@@ -15,6 +15,8 @@ import PageHeader from './PageHeader.vue'
 const props = defineProps<{
   type: AssetType
   title?: string
+  directory?: string
+  grouped?: boolean
   discover: boolean
   customDiscovery?: boolean
   includeApplications?: boolean
@@ -37,8 +39,8 @@ const discoveryEntries = computed(() => {
 const resultCount = computed(() => (showAssetDiscovery.value ? 0 : props.count) + discoveryEntries.value.length)
 const route = useRoute()
 const paging = useListPaging({
-  directory: () => 'portal:' + title.value, total: () => resultCount.value,
-  filters: () => [route.query.tab, search.value],
+  directory: () => props.directory ?? 'portal:' + title.value, total: () => resultCount.value,
+  filters: () => [route.query.tab, route.query.filter, search.value],
 })
 const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAssetDiscovery.value ? 0 : props.count))
 </script>
@@ -66,7 +68,7 @@ const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAsse
       <template v-if="!showAssetDiscovery && $slots.empty" #empty><slot name="empty" /></template>
     </AssetDiscovery>
     <slot v-if="!showAssetDiscovery" :paging="paging" />
-    <ListPagination v-if="type !== '工具'" :paging="paging" />
+    <ListPagination v-if="!grouped && (directory || type !== '工具')" :paging="paging" />
   </section>
 </template>
 

@@ -36,7 +36,8 @@ const teamNames = () => dropdown.getByRole('group',{name:'团队空间'}).getByR
 async function checkSpace(name, members) {
   assert.equal(await current.locator('.space-name').innerText(),name)
   assert.deepEqual(await current.locator('.space-meta > span').allInnerTexts(),['开发空间',members+' 位成员'])
-  assert.equal((await current.boundingBox()).height,44)
+  assert((await current.locator('.space-meta').boundingBox()).height>=24)
+  assert((await current.locator('.space-title').boundingBox()).height>=36)
   assert(await current.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight))
 }
 const go = async name => {
@@ -176,6 +177,9 @@ try {
   await skill.click()
   await button('在智能开发中打开').click()
   await button('发布').click()
+  await button('确认创建').click()
+  await button('发布').click()
+  for(let i=0;i<3;i++)await button('下一步').click()
   await button('确认发布').click()
   await button('确认发布').waitFor({state:'hidden'})
   await switchAccount('陆明哲')
@@ -185,10 +189,13 @@ try {
   assert.equal(await button('删除空间').count(),0)
   await go('操作日志')
   await main.getByText(/仅空间所有者/).waitFor()
-  for (const name of ['评测中心','版本与发布']) {
-    await link(name).click()
-    await main.getByText(/当前空间为只读权限/).waitFor()
-  }
+  await link('评测中心').click()
+  await main.getByText(/当前空间为只读权限/).waitFor()
+  await link('发布管理').click()
+  await main.getByRole('heading',{name:'发布管理'}).waitFor()
+  assert.equal(await button('发起发布').count(),0)
+  await button('发布渠道').click()
+  assert.equal(await button('添加渠道').count(),0)
   await go('技能')
   await skill.click()
   await main.getByText('只读',{exact:true}).waitFor()
@@ -202,7 +209,7 @@ try {
   await menu('智能制造团队').waitFor()
   await current.click()
   await go('操作日志')
-  await main.getByText('发布技能',{exact:true}).waitFor()
+  await main.getByText('首次发布技能',{exact:true}).waitFor()
   await go('成员与权限')
   await button('移除沈知夏').click()
   await button('确认移除').click()

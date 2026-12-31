@@ -1,8 +1,9 @@
-import { ref } from 'vue'
+import { ref,watch } from 'vue'
+import {usePlatformStore} from '@/business/stores/platform'
 import { defineStore } from 'pinia'
 
 // Portal installation is per demo member, independent of administrator plugin deployment.
-const storageKey = 'enterpriseai.portal.lin.workbenchVersions'
+const storageKey = (member:string) => 'enterpriseai.portal.'+member+'.workbenchVersions'
 // The portal bundle contains the latest published code. Only existing installs
 // follow a new release. An absent ID must still go through installation.
 const published: Record<string,string> = {
@@ -20,17 +21,17 @@ export function boardKey(path:string) {
   return alias ? 'workbench/'+alias : path
 }
 
-function save(versions:Record<string,string>) {
+function save(member:string,versions:Record<string,string>) {
   try {
-    localStorage.setItem(storageKey,JSON.stringify(versions))
+    localStorage.setItem(storageKey(member),JSON.stringify(versions))
     return true
   } catch { return false }
 }
 
-function load():Record<string,string>{
+function load(member:string):Record<string,string>{
   const initial=Object.fromEntries(bundled.map(id=>[id,latest(id)]))
   try {
-    const saved=JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const saved=JSON.parse(localStorage.getItem(storageKey(member)) ?? 'null')
     if(saved && typeof saved==='object' && !Array.isArray(saved)){
       let changed=false
       for(const [id,version] of Object.entries(saved)){
@@ -40,10 +41,11 @@ function load():Record<string,string>{
           changed=true
         }
       }
-      if(changed)save(saved)
+      if(changed)save(member,saved)
       return saved
     }
     // Keep shortcuts from before the installation feature usable.
+    if(member!=='lin')return initial
     const nav=JSON.parse(localStorage.getItem('enterpriseai.portal.sidebar.工作台') ?? 'null')
     if(Array.isArray(nav?.ids) && Number.isInteger(nav.limit)){
       for(const id of nav.ids.slice(0,nav.limit)){
@@ -54,14 +56,16 @@ function load():Record<string,string>{
   return initial
 }
 export const useWorkbenchVersions=defineStore('workbenchVersions',()=>{
-  const installed=ref(load())
+  const platform=usePlatformStore()
+  const installed=ref(load(platform.currentUser.id))
+  watch(()=>platform.currentUser.id,id=>installed.value=load(id),{flush:'sync'})
   function isInstalled(id:string) {
     return !!installed.value[id]
   }
   function install(id:string) {
     if(isInstalled(id))return true
     const next={...installed.value,[id]:latest(id)}
-    if(!save(next))return false
+    if(!save(platform.currentUser.id,next))return false
     installed.value=next
     return true
   }

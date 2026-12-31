@@ -31,8 +31,11 @@ function open(id:string) {
 }
 function start(o:Resource) { b.start(o); router.push('/smart') }
 function create(type:Kind) {
-  const count=b.w.objects.filter(o=>o.kind===type).length
-  const o=b.create(type,'新'+kinds[type].title+' '+(count+1),false)
+  const names=new Set(b.w.objects.filter(o=>o.kind===type).map(o=>o.config.name))
+  const prefix='新'+kinds[type].title+' '
+  let index=names.size+1
+  while(names.has(prefix+index))index++
+  const o=b.create(type,prefix+index,false)
   open(o.id)
 }
 </script>

@@ -14,7 +14,7 @@ export type Activity = { at:number; actor:string; account?:string; kind:EventKin
 export type Meter = { at:number; label:string; model:string; calls:number; tokens:number; tests:number }
 export type Space = {
   id:string; name:string; description:string; created:number; personal:boolean; demo:boolean
-  disabled?:boolean; grants?:string[]
+  disabled?:boolean; grants?:string[]; grantedAt?:Record<string,number>
   members:Member[]; developerPublish:boolean; events:Activity[]; usage:Meter[]
 }
 const catalogKey='enterpriseai.studio.spaces.v1'
@@ -134,30 +134,54 @@ export const useSpaces=defineStore('studio-spaces',()=>{
   }
   function audit(space:Space,kind:EventKind,action:string,target:string,detail:string,managed?:Space,before='',after=detail){
     record(space,kind,action,target,detail)
-    if(managed){
+    if(managed||(!space.personal&&(kind==='成员'||kind==='权限'))){
       const name=space.personal?creator(space)+'的'+space.name:space.name
       org.recordSpace(name,space.id,action,before,after)
     }
   }
   function setDisabled(space:Space,disabled:boolean){
     if(!org.isAdmin||!catalog.value.includes(space)||!!space.disabled===disabled)return
+    if(!disabled&&!space.personal&&!validOwner(space))return
     space.disabled=disabled
     audit(space,'空间',disabled?'停用空间':'恢复空间',space.name,disabled?'暂停开发访问':'允许成员访问',space,disabled?'正常':'已停用',disabled?'已停用':'正常')
   }
+  function transfer(space:Space,id:string){
+    if(!org.isAdmin||space.personal||!catalog.value.includes(space)||!eligible.value.some(u=>u.id===id))return false
+    if(!space.members.some(m=>m.id===id)){
+      space.members.push({id,role:'开发成员',joined:Date.now()})
+      audit(space,'成员','添加成员',nameOf(id),'开发成员',space)
+    }
+    change(id,'空间所有者',space)
+    return true
+  }
+  function validOwner(s:Space){
+    return s.members.some(m=>m.role==='空间所有者'&&eligible.value.some(u=>u.id===m.id))
+  }
+  function references(space:Space,id:string){
+    if(space.personal||!org.isAdmin)return []
+    const objects=readDemo<import('../smart/objects').Resource[]>(objectsKey(space.id))||[]
+    return objects.filter(o=>o.config.enterpriseRefs?.includes(id)||[...o.versions,...o.candidates||[]].some(v=>
+      (JSON.parse(v.content) as import('../smart/objects').Config).enterpriseRefs?.includes(id))).map(o=>o.config.name)
+  }
   function grant(space:Space,id:string,enabled:boolean){
     const item=enterpriseItems.value.get(id)
-    if(!canManageTeam(space)||!!space.grants?.includes(id)===enabled||(enabled&&!item?.available))return
+    if(!org.isAdmin||space.personal||!catalog.value.includes(space)||(enabled&&space.disabled)||!!space.grants?.includes(id)===enabled||(enabled&&!item?.available))return
     const label=item?.name??id
     space.grants=enabled?[...(space.grants??[]),id]:space.grants!.filter(key=>key!==id)
-    audit(space,'权限',enabled?'授权企业资源':'取消资源授权',label,'仅限开发和调试',space,
+    space.grantedAt??={}
+    if(enabled)space.grantedAt[id]=Date.now()
+    else delete space.grantedAt[id]
+    const application=item?.type==='智能体'||item?.type==='工作台'
+    audit(space,'权限',application?(enabled?'授权企业应用':'取消应用授权'):(enabled?'授权企业资源':'取消资源授权'),label,'仅限开发和调试',space,
       label+(enabled?' · 未授权':' · 已授权'),label+(enabled?' · 已授权':' · 未授权'))
   }
-  function create(name:string,desc:string,initial?:{owner:string;members:string[]}){
+  function create(name:string,desc:string,initial?:{owner:string;members:string[];admins?:string[];readOnly?:boolean;grants?:string[]}){
     const error=validate(name)
     if(error) return error
     if(initial){
       if(!org.isAdmin)return '需要企业管理员权限'
       if(!eligible.value.some(u=>u.id===initial.owner))return '请选择有开发权限的空间所有者'
+      if(initial.admins?.some(id=>!eligible.value.some(u=>u.id===id)))return '管理员须拥有开发平台访问权限'
     }else{
       if(!org.canOpenDevelopment)return '当前账号没有开发权限'
       if(!developerCreation.value)return '请联系企业管理员创建团队空间'
@@ -168,7 +192,12 @@ export const useSpaces=defineStore('studio-spaces',()=>{
       audit(s,'空间','创建空间',s.name,'所有者为'+nameOf(initial.owner),s)
     }
     catalog.value.unshift(s)
-    if(initial)add(initial.members,'开发成员',catalog.value[0])
+    if(initial){
+      const team=catalog.value[0]
+      add(initial.admins||[],'空间管理员',team)
+      add(initial.members,initial.readOnly?'只读成员':'开发成员',team)
+      for(const id of initial.grants||[])grant(team,id,true)
+    }
     else select(s.id)
     return ''
   }
@@ -190,6 +219,7 @@ export const useSpaces=defineStore('studio-spaces',()=>{
   function add(ids:string[],next:Role,managed?:Space){
     const s=managed??current.value
     if((managed?!canManageTeam(s):!manage.value)||s.personal||next==='空间所有者') return
+    if(!managed&&next==='空间管理员'&&!owner.value)return
     for(const id of ids) {
       if(!eligible.value.some(u=>u.id===id)||s.members.some(m=>m.id===id)) continue
       s.members.push({id,role:next,joined:Date.now()})
@@ -198,7 +228,7 @@ export const useSpaces=defineStore('studio-spaces',()=>{
   }
   function change(id:string,next:Role|'移除',managed?:Space){
     const s=managed??current.value
-    if(s.disabled||(managed&&!canManageTeam(s)))return
+    if((s.disabled||managed&&!canManageTeam(s))&&!(managed&&org.isAdmin&&catalog.value.includes(s)&&!s.personal&&next==='空间所有者'))return
     const m=s.members.find(m=>m.id===id)
     if(!m||s.personal||m.role==='空间所有者'||m.role===next) return
     if(!managed&&id===me.value && next==='移除') {
@@ -208,6 +238,7 @@ export const useSpaces=defineStore('studio-spaces',()=>{
       return
     }
     if(!managed&&(!manage.value||id===me.value)) return
+    if(!managed&&!owner.value&&(m.role==='空间管理员'||next==='空间管理员'))return
     if(next==='移除'){
       audit(s,'成员','移除成员',nameOf(id),m.role,managed,nameOf(id)+' · '+m.role,'')
       s.members=s.members.filter(x=>x!==m)
@@ -239,5 +270,5 @@ export const useSpaces=defineStore('studio-spaces',()=>{
     if(edit.value) current.value.usage.unshift({at:Date.now(),label,model,tokens,tests:test?1:0,calls:test?0:1})
   }
   return {catalog,me,mine,current,role,owner,manage,edit,publish,people,eligible,nameOf,creator,
-    enterpriseItems,canManageTeam,developerCreation,setCreation,setDisabled,grant,select,create,update,add,change,allowPublish,destroy,log,meter}
+    transfer,validOwner,references,enterpriseItems,canManageTeam,developerCreation,setCreation,setDisabled,grant,select,create,update,add,change,allowPublish,destroy,log,meter}
 })

@@ -14,7 +14,7 @@ import { pluginTypes, projectLink, suggestedProjectName, downloadProjectFile } f
 import { offlineFileName, submissionIssue, type StudioRelease } from '@/development/studioReleases'
 import './projectDialogs.css'
 
-const { project } = defineProps<{ project: Project }>()
+const { project, title='版本管理' } = defineProps<{ project: Project; title?:string }>()
 const emit = defineEmits<{ create: []; run: [version: StudioRelease] }>()
 const store = useDevelopmentStore()
 const router = useRouter()
@@ -98,11 +98,11 @@ async function download(item: StudioRelease) {
 </script>
 
 <template>
-  <section class="versions" aria-label="版本管理">
+  <section class="versions" :aria-label="title">
     <div class="content">
       <header>
         <div>
-          <h2>版本管理 <small>{{ project.releases.length }}</small></h2>
+          <h2>{{ title }} <small>{{ project.releases.length }}</small></h2>
           <p class="subtitle">{{ project.name }}<span v-if="installed">企业已安装 v{{ installed }}</span></p>
         </div>
         <button class="theme-primary create" @click="emit('create')"><Plus :size="15" />创建版本</button>
@@ -157,7 +157,7 @@ async function download(item: StudioRelease) {
   <el-dialog v-model="visible" :title="dialogs[mode].title" class="project-dialog" width="min(510px,94vw)"
     align-center append-to-body destroy-on-close :close-on-click-modal="mode === 'info' || mode === 'logs'">
     <template #header="{ titleId, close }">
-      <DetailBreadcrumbs v-if="mode==='info'||mode==='logs'" :parent="{ label:'版本管理', action:close }"
+      <DetailBreadcrumbs v-if="mode==='info'||mode==='logs'" :parent="{ label:title, action:close }"
         :title="dialogs[mode].title" :title-id="titleId" heading="h2"/>
       <h2 v-else :id="titleId" class="dialog-title"><component :is="dialogs[mode].icon" :size="18" />{{ dialogs[mode].title }}</h2>
     </template>

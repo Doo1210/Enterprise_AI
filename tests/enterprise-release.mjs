@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
+const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH})
+const page=await browser.newPage({viewport:{width:1440,height:920}})
+const base=process.env.BASE_URL||'http://127.0.0.1:5196/'
+const admin=base+'admin/#/admin/applications'
+const studio=base+'studio/#/release'
+const approve=base+'admin/#/approval'
+const portal=base+'portal/#/apps?q='
+const main=page.locator('main')
+const dialog=page.locator('.el-dialog:visible').last()
+const button=(name,inEl=page)=>inEl.getByRole('button',{name,exact:true})
+const row=name=>main.getByRole('row').filter({hasText:name}).first()
+const errors=[]
+page.on('pageerror',e=>errors.push(e.message))
+page.setDefaultTimeout(9000)
+const apps=[['drawing','图纸审查智能体'],['factory','生产进度工作台']]
+const shot=async name=>{if(process.env.QA_DIR)await page.screenshot({path:process.env.QA_DIR+'/'+name+'.png'})}
+async function submit(id){
+  await page.goto(studio)
+  await button('发起发布').click()
+  await dialog.getByLabel('发布对象').selectOption(id)
+  await dialog.getByRole('checkbox',{name:/体验链接/}).uncheck()
+  await dialog.getByRole('checkbox',{name:'企业管理后台'}).check()
+  await button('提交至企业').click()
+  await dialog.getByText('已提交，待审批').waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+}
+async function review(name,pass=true){
+  const card=main.locator('.request-card').filter({has:page.locator('h2').filter({hasText:name})}).filter({hasText:'企业管理后台'}).first()
+  await card.getByText(/研发中心/).waitFor()
+  await card.locator('.request-actions button').nth(pass?1:0).click()
+  if(!pass)await dialog.getByLabel('未通过原因').fill('请补充说明')
+  await button(pass?'确认通过':'确认拒绝').click()
+  await dialog.waitFor({state:'hidden'})
+}
+async function search(name){
+  await page.goto(admin)
+  await main.locator('input[type=text]').first().fill(name)
+  await row(name).getByText('研发中心',{exact:true}).waitFor()
+  assert.equal(await main.locator('tbody tr').count(),1)
+}
+async function explore(name,visible){
+  await page.goto(portal+encodeURIComponent(name))
+  await main.getByRole('heading',{name:'应用探索'}).waitFor()
+  const card=main.locator('article[aria-label="'+name+'"]').filter({has:page.locator('.launch[href*="studio-"],button[aria-label="安装"],.launch[href*="workbenches"]')})
+  await card.waitFor({state:visible?'visible':'detached'})
+  return card
+}
+try{
+  await page.goto(studio)
+  await button('切换开发空间').click()
+  await page.getByRole('menuitem',{name:/研发中心/}).click()
+  await button('切换开发空间').getByText('研发中心').waitFor()
+  for(const [id] of apps)await submit(id)
+  await page.goto(approve)
+  await main.locator('.request-card').first().waitFor()
+  await shot('approval')
+  for(const [,name] of apps)await review(name)
+  await main.getByRole('radio',{name:'已处理'}).check()
+  await main.locator('.request-card').filter({hasText:apps[0][1]}).getByRole('link',{name:'查看应用'}).first().click()
+  await page.locator('.el-drawer:visible').getByText('开发平台 · 研发中心').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.el-drawer:visible').waitFor({state:'detached'})
+  for(const [,name] of apps){
+    await search(name)
+    const app=row(name)
+    await app.getByText('0 人',{exact:true}).waitFor()
+    await app.locator('.el-switch').click()
+    await app.getByText('管理授权').click()
+    await button('开发授权',dialog).click()
+    await dialog.getByText('智能制造团队',{exact:true}).click()
+    await shot('grants')
+    await button('保存授权').click()
+    await app.getByText('1 个',{exact:true}).waitFor()
+    await explore(name,false)
+    await search(name)
+    await app.getByText('管理授权').click()
+    await button('新增授权',dialog).click()
+    await dialog.getByLabel('搜索新增授权用户').fill('林知远')
+    await dialog.locator('.grant-node label').filter({hasText:'林知远'}).last().click()
+    await button('保存权限').click()
+    await dialog.waitFor({state:'hidden'})
+    await app.getByText('1 人',{exact:true}).waitFor()
+    const card=await explore(name,true)
+    await card.locator('.launch').click()
+    if(name.endsWith('工作台')){
+      await dialog.getByRole('button',{name:/安装/}).last().click()
+      await main.locator('iframe[title="工作台页面预览"]').waitFor()
+    }else await page.waitForURL(/chat|conversation/)
+  }
+  await page.goto(base+'studio/#/applications')
+  await main.getByRole('link',{name:'配置：'+apps[0][1]}).click()
+  await page.getByLabel('描述',{exact:true}).fill('新版本合同与图纸审查')
+  await button('创建版本').click()
+  await dialog.getByLabel('版本说明').fill('修改说明')
+  await button('确认创建').click()
+  await dialog.getByText('版本创建成功',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  await submit('drawing')
+  await page.goto(approve)
+  await review(apps[0][1],false)
+  await search(apps[0][1])
+  await row(apps[0][1]).getByText('1 人',{exact:true}).waitFor()
+  await row(apps[0][1]).getByText('v1.0.0').waitFor()
+  await submit('drawing')
+  await page.goto(approve)
+  await review(apps[0][1])
+  await search(apps[0][1])
+  await row(apps[0][1]).getByText('1 人',{exact:true}).waitFor()
+  await row(apps[0][1]).getByText('v1.0.1').waitFor()
+  await row(apps[0][1]).locator('.app-name').click()
+  await page.locator('.release-history div').nth(1).waitFor()
+  await page.locator('.el-drawer').last().evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
+  await shot('history')
+  await page.goto(studio)
+  await button('切换开发空间').click()
+  await page.getByRole('menuitem',{name:/智能制造团队/}).click()
+  await page.goto(base+'studio/#/space/settings?tab=grants')
+  await button('测试智能体').click()
+  await dialog.getByText('新版本合同与图纸审查').waitFor()
+  await page.keyboard.press('Escape')
+  await button('预览工作台').click()
+  await dialog.locator('iframe').waitFor()
+  assert.deepEqual(errors,[])
+  console.log('已验证智能体与工作台提交、审批、使用与开发授权隔离、应用探索、驳回与更新')
+}catch(e){
+  console.log(page.url(),errors,(await page.locator('body').innerText()).slice(0,720))
+  throw e
+}finally{await browser.close()}

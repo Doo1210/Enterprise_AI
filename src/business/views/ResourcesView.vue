@@ -29,9 +29,7 @@ import { pluginTypeLabel } from '@/business/extensionCatalog'
 import { grantSummaryLabels } from '@/business/resourceGovernance'
 import { usePlatformStore, type Resource } from '@/business/stores/platform'
 import { useCopySkill } from '@/business/useCopySkill'
-import ResourceTable from '@/development/resources/ResourceTable.vue'
-import MoreActions from '@/development/resources/MoreActions.vue'
-import { Cpu } from 'lucide-vue-next'
+import StudioCatalog from '@/development/resources/StudioCatalog.vue'
 import { isConversationModel, modelCategories, modelCategoryOf, modelCategoryOptions } from '@/business/modelConfiguration'
 import { resourceApplicationsEnabled } from '@/business/assetAccess'
 
@@ -94,7 +92,8 @@ const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
   const matches = platform.catalogResources.filter(resource => {
     if (resource.type !== typeFilter.value) return false
-    if (!studioModels.value && !matchesResourceSearch(resource, term)) return false
+    if (studioModels.value) return (resource.scope === 'organization') === (tab.value === 'shared')
+    if (!matchesResourceSearch(resource, term)) return false
     if (tab.value !== 'mine' && tab.value !== 'shared') return true
     return (resource.scope !== 'organization' && platform.resourceAccess(resource.id).isOwner) === (tab.value === 'mine')
   })
@@ -180,7 +179,8 @@ function modelCardState(resource: Resource) {
     const quota = platform.modelQuota(resource.id)
     const quotaSummary = quota.unlimited ? undefined : quota.summary
     if (!quota.allowed) return { status: '额度不足', unavailableReason: quota.reason, quotaSummary }
-    return { canSetDefault: platform.currentUser.defaultModelId !== resource.id, quotaSummary }
+    const isDefault = platform.currentUser.defaultModelId === resource.id
+    return { canSetDefault: !isDefault, quotaSummary, status: studioModels.value && isDefault ? '默认' : undefined }
   }
   return { status: resourceCardStatus(resource.status), unavailableReason: resourceUnavailableReason(resource) }
 }
@@ -267,23 +267,17 @@ async function removeSkill(resource: Resource, owned: boolean) {
 
 <template>
   <template v-if="studioModels">
-    <ResourceTable title="模型" noun="模型" :icon="Cpu" :columns="['模型类型','使用状态']" :filters="modelFilters"
-      :rows="visible" :category="category" :describe="row=>({name:row.name,description:row.description||row.modelIdentifier||'',extra:row.modelIdentifier})"
-      @open="row=>router.replace({query:{...route.query,model:row.id}})">
+    <StudioCatalog title="模型" :filters="modelFilters" :rows="visible" :category="category"
+      :describe="row=>[row.name,row.description,row.modelIdentifier??'']">
       <template #actions><el-button type="primary" :icon="Plus" @click="open()">接入模型</el-button></template>
-      <template #suffix="{row}"><small v-if="platform.currentUser.defaultModelId===row.id" class="model-default">默认</small></template>
-      <template #first="{row}">{{ category(row) }}</template>
-      <template #second="{row}"><span :title="modelCardState(row).unavailableReason||modelCardState(row).quotaSummary">{{ modelCardState(row).status||'可用' }}</span></template>
-      <template #operations="{row}">
-        <AssistantCardAction :kind="isOwnResource(row)?'configure':'view'" :name="row.name"
-          :text="isOwnResource(row)?'配置模型':'查看详情'" :label="isOwnResource(row)?'配置模型':'查看详情'"
-          @click="router.replace({query:{...route.query,model:row.id}})"/>
-        <MoreActions :name="row.name">
-          <el-dropdown-item v-if="modelCardState(row).canSetDefault" @click="setDefaultModel(row)">设为默认</el-dropdown-item>
-          <el-dropdown-item class="danger-action" @click="removeModel(row)">{{ row.scope==='organization'?'移除模型':'删除模型' }}</el-dropdown-item>
-        </MoreActions>
+      <template #default="{row}">
+        <ModelCatalogCard class="object" :name="row.name" :description="row.description" :identifier="row.modelIdentifier"
+          :model-category="row.modelCategory" :capabilities="row.modelCapabilities" :management="row.scope==='organization'?'authorized':'owner'"
+          v-bind="modelCardState(row)"
+          opens-dialog @open="router.replace({query:{...route.query,model:row.id}})"
+          @set-default="setDefaultModel(row)" @remove="removeModel(row)"/>
       </template>
-    </ResourceTable>
+    </StudioCatalog>
     <ModelAccessDialog v-model="dialogOpen" @saved="onSaved"/>
     <ModelAccessForm v-if="selectedModel?.inspection" :key="selectedModel.id" :inspection="selectedModel.inspection" @close="closeResourceInfo"/>
     <ModelAccessDialog v-else-if="selectedModel" :model-id="selectedModel.id" :model-value="true" @update:model-value="closeResourceInfo"/>
@@ -376,8 +370,4 @@ async function removeSkill(resource: Resource, owned: boolean) {
 <style scoped>
 .resource-empty { display: grid; justify-items: center; color: var(--muted); }
 .resource-empty > .el-icon { font-size: 23px; }
-</style>
-
-<style scoped>
-.model-default { flex:none; color:var(--accent); background:var(--surface-muted); padding:0 6px; border-radius:5px; font-weight:500 }
 </style>

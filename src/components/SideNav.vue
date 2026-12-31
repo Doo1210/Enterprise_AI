@@ -2,7 +2,7 @@
 import NotificationMenu from './NotificationMenu.vue'
 import AccountMenu from './AccountMenu.vue'
 import PlatformLogo from './PlatformLogo.vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ChevronsLeft, ChevronsRight } from 'lucide-vue-next'
 import type { Platform } from '@/navigation'
@@ -10,15 +10,31 @@ import SpaceSwitcher from '@/development/spaces/SpaceSwitcher.vue'
 import { useAdminSection } from '@/business/adminSection'
 import { useShell } from '@/store'
 import { usePortal } from '@/portal/store'
+import { workAgent } from '@/portal/catalog'
+import { boardKey } from '@/portal/workbenchVersions'
 import SidebarGroup from '@/portal/SidebarGroup.vue'
 
+const DebugNav=defineAsyncComponent(()=>import('@/development/debug/DebugNav.vue'))
 const props = defineProps<{ platform: Platform, mobile: boolean }>()
 const emit = defineEmits<{ settings: [], switchAccount: [], logout: [] }>()
 const shell = useShell()
 const router = useRouter()
 const portal = props.platform === 'portal' ? usePortal() : undefined
 if (portal) void import('@/portal/migration').then(m => m.connectDirectories(portal))
+// 在分组外处理，工作台全部移除、分组未挂载时也能恢复入口。
+if (portal) onUnmounted(router.afterEach((to, from, failure) => {
+  if (failure || from.path !== '/apps') return
+  if (to.path === '/work/chat' && to.query.assistant) {
+    const agent = portal.agentNav.catalog.find(item => workAgent(item.id) === to.query.assistant)
+    if (agent) portal.agentNav.reveal(agent.id)
+  } else if (to.path.startsWith('/workbench/') || to.name === 'workbench') {
+    portal.boardNav.reveal(boardKey(to.path.slice(1)))
+  }
+}))
 const groups = computed(() => shell.groups.filter(group => group.title !== '最近会话' && (!portal || !group.title)))
+const portalGroups = computed(() => portal
+  ? [portal.agentNav, portal.boardNav].filter(list => list.entries.length > 0)
+  : [])
 const compact = computed(() => shell.compact && !props.mobile)
 const toggleLabel = computed(() => props.mobile ? '关闭侧栏' : compact.value ? '展开侧栏' : '收起侧栏')
 const route = router.currentRoute
@@ -65,7 +81,8 @@ function toggleNav() {
 
     <div ref="scroller" class="nav-scroll">
       <nav aria-label="侧栏导航">
-        <section v-for="group in groups" :key="group.title" class="nav-group">
+        <template v-for="group in groups" :key="group.title">
+        <section class="nav-group">
           <div v-if="group.title && !compact" class="group-heading">
             <button class="nav-label" :aria-expanded="!shell.folded.has(group.title)" @click="shell.toggleGroup(group.title)">
               {{ group.title }}
@@ -85,11 +102,11 @@ function toggleNav() {
             </RouterLink>
           </div>
         </section>
-        <template v-if="portal">
-          <section v-for="list in [portal.agentNav, portal.boardNav]" :key="list.title" class="nav-group portal-section">
-            <SidebarGroup :list="list" :compact="compact" :mobile="mobile"/>
-          </section>
+        <DebugNav v-if="platform==='studio'&&!group.title&&shell.allowed" :compact="compact"/>
         </template>
+        <section v-for="list in portalGroups" :key="list.title" class="nav-group portal-section">
+          <SidebarGroup :list="list" :compact="compact" :mobile="mobile"/>
+        </section>
       </nav>
     </div>
 

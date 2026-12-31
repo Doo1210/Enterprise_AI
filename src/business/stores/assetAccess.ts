@@ -262,12 +262,12 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   function canRequest(asset: AssetReference) {
-    return resourceApplicationsEnabled && asset.kind !== 'extension' && !usesDemoActivation(asset) && listedAssets.value.has(keyFor(asset)) && platform.currentUser.status !== 'disabled'
+    return !platform.applicationAccess.rules[asset.id] && resourceApplicationsEnabled && asset.kind !== 'extension' && !usesDemoActivation(asset) && listedAssets.value.has(keyFor(asset)) && platform.currentUser.status !== 'disabled'
       && !hasAccess(asset, platform.currentUser.id) && latestRequest(asset)?.status !== 'pending'
   }
 
   function canActivateDemo(asset: AssetReference) {
-    if (!usesDemoActivation(asset) || !listedAssets.value.has(keyFor(asset)) || platform.currentUser.status === 'disabled') return false
+    if (platform.applicationAccess.rules[asset.id] || !usesDemoActivation(asset) || !listedAssets.value.has(keyFor(asset)) || platform.currentUser.status === 'disabled') return false
     return asset.kind === 'extension'
       ? !hasAccess(asset, platform.currentUser.id)
       : !platform.workbenchDirectoryItems.some(item => item.id === asset.id)

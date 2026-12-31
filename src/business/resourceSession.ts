@@ -5,7 +5,7 @@ import type { usePlatformStore } from './stores/platform'
 // 管理后台与应用平台是独立入口。只在同一演示标签页传递资源及授权依赖，不保存会话或工作空间文件。
 const key='enterpriseai.demo.resources.v1'
 const fields=[
-  'organizationGroups','organizationDepartments','organizationDirectGrants','organizationExtensionGrants',
+  'applicationAccess','organizationGroups','organizationDepartments','organizationDirectGrants','organizationExtensionGrants',
   'organizationExtensions','disabledPresetExtensionIds','directoryResourceStates','clearedExtensionData',
   'organizationPlugins','personalMcpConnections',
 ] as const
@@ -14,6 +14,8 @@ type SpaceChanges=Platform['organizationChanges']
 type Snapshot=Pick<Platform,typeof fields[number] | 'resources' | 'organizationConnections'> & {
   spaceChanges?:SpaceChanges
   hiddenApps?:string[]
+  enterpriseAgents?:Platform['assistants']
+  enterpriseBoards?:Platform['workbenches']
   bindings:Record<string,string[]>
 }
 
@@ -28,8 +30,17 @@ export function installResourceSession(store:Platform){
       const snapshot:Snapshot=JSON.parse(saved)
       const resources=[...store.resources.filter(item=>item.type==='模型'),...snapshot.resources]
       const connections=[...store.organizationConnections.filter(item=>item.type==='模型'),...snapshot.organizationConnections]
-      for(const field of fields)if(field in snapshot)Object.assign(store,{[field]:snapshot[field]})
+      for(const field of fields)if(field in snapshot){
+        if(field==='applicationAccess'){
+          // 旧演示会话补齐新增应用的默认规则，保留已保存的授权和审批记录。
+          const rules={...store.applicationAccess.rules,...snapshot.applicationAccess.rules}
+          Object.assign(store.applicationAccess,snapshot.applicationAccess,{rules})
+        }
+        else Object.assign(store,{[field]:snapshot[field]})
+      }
       if(snapshot.spaceChanges) store.organizationChanges.unshift(...snapshot.spaceChanges)
+      if(snapshot.enterpriseAgents)store.assistants=[...snapshot.enterpriseAgents,...store.assistants.filter(a=>a.scope!=='organization')]
+      if(snapshot.enterpriseBoards)store.workbenches=snapshot.enterpriseBoards
       const hidden = new Set(snapshot.hiddenApps)
       for (const app of [...store.workbenches,...store.assistants.filter(a=>a.scope==='organization')]) app.hiddenFromExplore = hidden.has(app.id)
       store.resources=resources
@@ -57,6 +68,8 @@ export function installResourceSession(store:Platform){
       spaceChanges:store.organizationChanges.filter(item=>item.targetType==='space'),
       resources:store.resources.filter(item=>item.type!=='模型'),
       organizationConnections:store.organizationConnections.filter(item=>item.type!=='模型'),
+      enterpriseAgents:store.assistants.filter(a=>a.scope==='organization'),
+      enterpriseBoards:store.workbenches,
       hiddenApps:[...store.workbenches,...store.assistants.filter(a=>a.scope==='organization')].filter(a=>a.hiddenFromExplore).map(a=>a.id),
       bindings,
     })

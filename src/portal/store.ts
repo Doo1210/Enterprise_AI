@@ -6,7 +6,7 @@ import { usePlatformStore } from '@/business/stores/platform'
 import type { WorkspaceDirectory } from '@/business/workspaceDirectory'
 import { boardKey, useWorkbenchVersions } from './workbenchVersions'
 import { createNavList, type NavEntry } from './sidebar'
-import { agents, boards, workAgent, type Agent, needsAuth, type Board } from './catalog'
+import { agents, boards, boardRank, workAgent, isBuiltinAgent, type Agent, needsAuth, type Board } from './catalog'
 
 export interface Turn {
   prompt:string; reply:string; agent:string; used:string[]; context:string
@@ -35,24 +35,30 @@ export const usePortal = defineStore('portal',()=>{
   const directoryFilter=ref<WorkspaceDirectory>()
   const defaultId='general'
   const sessions=reactive(Object.fromEntries(boards.map(board=>[board.id,boardSession(board)])))
+  const platform = usePlatformStore()
+  const permitted=(id:string)=>(platform.applicationDecision(id)??'use')==='use'
   const businessAgents=ref<(Agent & {origin:string})[]>([])
   const allAgents=computed(() => [
-    ...agents.map(a=>({...a,origin:['general','docs','data'].includes(a.id)?'平台内置':'企业发布'})),
+    ...agents.filter(a=>permitted(workAgent(a.id))).map(a=>({...a,origin:isBuiltinAgent(a.id)?'平台内置':'企业发布'})),
     ...businessAgents.value,
   ])
-  const platform = usePlatformStore()
   const memberId = computed(() => platform.currentUser.id)
   const defaultNavLimit = 5
-  const agentNav = createNavList('智能体', allAgents, defaultNavLimit, memberId, defaultId)
+  const menuAgents=computed(()=>allAgents.value.filter(a=>{
+    const id=workAgent(a.id)
+    const latest=platform.applicationAccess.requests.find(r=>r.appId===id&&r.memberId===memberId.value)
+    return latest?.status!=='approved'||latest.opened||!platform.applicationAccess.rules[id]?.approved.includes(memberId.value)
+  }))
+  const agentNav = createNavList('智能体', menuAgents, defaultNavLimit, memberId, defaultId)
   function findAgent(id:string) { return allAgents.value.find(a=>a.id===id) ?? agents[0] }
 
   const businessBoards=ref<(NavEntry & {desc:string;color:string;assistant?:string})[]>([])
   // Keep existing shortcut IDs when a full business page replaces a sample page.
   const versions=useWorkbenchVersions()
   const allBoards=computed(()=>{
-    const native=boards.map(board=>{
+    const native=boards.filter(board=>permitted('workbench/'+board.id)).map(board=>{
       const id='workbench/'+board.id
-      return { id, name:board.name, icon:board.icon, color:board.color, desc:board.desc, origin:'平台内置',
+      return { id, name:board.name, icon:board.icon, color:board.color, desc:board.desc, origin:board.origin,
         path:id, assistant:findAgent(board.agent).name }
     })
     const business=businessBoards.value.map(board=>{
@@ -61,9 +67,7 @@ export const usePortal = defineStore('portal',()=>{
       return { ...board, id, path, origin:'企业发布', name:id===path ? board.name : board.name.replace(/工作台$/, '') }
     })
     // Preserve the original sidebar order and installation keys for existing users.
-    const order=['workbench/design','workbench/bidding','workbench/projects','workbench/purchase']
-    const rank=(id:string)=>order.includes(id) ? order.indexOf(id) : order.length
-    return [...native,...business].sort((a,b)=>rank(a.id)-rank(b.id))
+    return [...native,...business].sort((a,b)=>boardRank(a.id)-boardRank(b.id))
   })
   const installedBoards=computed(()=>allBoards.value.filter(board=>versions.isInstalled(board.id)))
   const boardNav = createNavList('工作台', installedBoards, defaultNavLimit, memberId)

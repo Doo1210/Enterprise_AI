@@ -21,6 +21,7 @@ interface ComposerCommand {
 
 const props = defineProps<{
   sessionId: string
+  modelChoices?: string[]
   placeholder?: string
   inputLabel?: string
   referenceOptions?: { id: string; name: string }[]
@@ -371,7 +372,7 @@ function handleEnter(event: KeyboardEvent) {
         <slot name="mode" />
       </div>
       <div class="composer-trailing">
-        <ComposerModelSelect ref="modelPicker" v-model="modelId" :selection="selection" class="conversation-model-select" dropdown
+        <ComposerModelSelect ref="modelPicker" :choices="modelChoices" v-model="modelId" :selection="selection" class="conversation-model-select" dropdown
           :disabled="pending || (blocked && !temporary)" />
         <button v-if="pending" type="button" class="send-button theme-primary" aria-label="停止处理"
           @click="emit('stop')"><Square :size="15" aria-hidden="true" /></button>

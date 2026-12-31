@@ -1,8 +1,10 @@
+import { initialAccess, type UsePolicy } from '../applicationPolicy'
 import { definitionIssue, type PersonalDefinition } from '../personalDefinition'
 import { cadReply, currentCad, readCad, type CadDrawing } from '@/business/sessionCad'
 import { cadExtensionId } from './sessionExtensionSample'
 import { enabledDshToolIds, isDshToolId } from '@/business/dshTools'
 import { filterSidebarExtensions, readSidebarLayout } from '@/business/components/conversationSidebarLayout'
+import { exampleResponse } from '@/development/lifecycle/exampleResponse'
 import { clearMemberDrafts, demoStorage } from '@/business/demoStorage'
 import { changeGroupGrants, groupGrant, type GroupAction, type GroupDecision } from '@/business/groupGrants'
 import { isContentResource } from '@/business/resourceAvailability'
@@ -961,6 +963,7 @@ function draftReply(prompt: string, name: string, sourceNames: string[], resourc
 
 export const usePlatformStore = defineStore('platform', () => {
   const state = reactive(loadState())
+  const applicationAccess = reactive(initialAccess())
   const workbenchShortcuts = reactive(new Map<string, string[]>())
   const etDrawingLaunch = shallowRef<{ id: string; userId: string; context: EtDrawingContext }>()
   const pendingConversations = new Map<string, { controller: AbortController; resourceIds: string[]; enabledBuiltinToolIds: string[] }>()
@@ -1239,6 +1242,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!target) return false
     const actor = state.users.find(item => item.id === memberId)
     if (!actor) return false
+    if(target.kind==='assistant'&&target.item.studio)return false
     // 企业目录按菜单维护原件。门户授权、历史编辑者和成员移除记录只影响门户。
     if (target.kind === 'assistant' || target.kind === 'skill' || target.kind === 'knowledge' || target.kind === 'model') {
       return target.item.scope === 'organization' ? hasAdminPermission(actor, target.kind) : hasResourceEditPermission(id, memberId)
@@ -1394,6 +1398,23 @@ export const usePlatformStore = defineStore('platform', () => {
     return matches
   }
 
+  // Scope is checked before exemptions. Never grant access to a dependency or a development space here.
+  function applicationDecision(id:string, memberId=currentUser.value.id, policy:UsePolicy|undefined=applicationAccess.rules[id], groups=state.organizationGroups){
+    if(!policy)return undefined
+    const matches=(values:string[])=>values.some(key=>{
+      const split=key.indexOf(':')
+      const subject=key.slice(0,split), target=key.slice(split+1)
+      if(subject==='member')return target===memberId
+      return (subject==='department'||subject==='group') && memberInGrantScope({subject,id:target},memberId,groups)
+    })
+    if(!activeMemberIds.value.has(memberId)||(!policy.everyone&&!matches(policy.scope)))return 'outside'
+    if(policy.mode==='直接使用'||matches(policy.exempt)||policy.approved.includes(memberId))return 'use'
+    const target=sharingTarget(id)
+    if((target?.kind==='assistant'||target?.kind==='workbench') &&
+      target.item.grants?.some(g=>g.subject==='member'&&g.id===memberId))return 'use'
+    return 'request'
+  }
+
   function capabilityMemberIds(id: string, baseMemberIds: readonly string[] = [], groups = state.organizationGroups) {
     const connectorId = state.resources.some(item => item.id === id && item.type === 'MCP') ? resolveConnectorId(id) : undefined
     if (connectorId && connectorId !== id) return state.users.filter(user => connectorAccess(connectorId, user.id).hasUsePermission).map(user => user.id)
@@ -1404,6 +1425,9 @@ export const usePlatformStore = defineStore('platform', () => {
       return state.users.filter(user => grants.some(grant => assignmentMatches(grant, user.id, groups))).map(user => user.id)
     }
     const grants = target?.kind === 'connector' || target?.kind === 'tool' || target?.item.grants ? resourceAssignments(id) : undefined
+    if(applicationAccess.rules[id] && (target?.kind==='assistant'||target?.kind==='workbench')){
+      return state.users.filter(u=>applicationDecision(id,u.id,applicationAccess.rules[id],groups)==='use').map(u=>u.id)
+    }
     const assignedGroups = groups.filter(group => group.capabilityIds.includes(id))
     const directEditors = resourceEditorIds(id)
     return state.users.filter(user => user.status !== 'disabled'
@@ -2439,6 +2463,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const owned: Assistant[] = []
     const shared: Assistant[] = []
     for (const item of state.assistants) {
+      const decision=applicationDecision(item.id,memberId)
+      if(decision && decision!=='use')continue
       if (item.scope !== 'organization' && item.userId === memberId) owned.push(item)
       else if (!item.suspended && capabilityMemberIds(item.id, item.allowedUserIds).includes(memberId)
         && (!item.deployment || !conversationAssistantIssue(item.id, memberId))) shared.push(item)
@@ -2656,7 +2682,7 @@ export const usePlatformStore = defineStore('platform', () => {
     ...state.workbenches.filter(item => !defaultWorkbenchIds.has(item.id)),
   ])
   function hasDemoWorkbenchShortcut(item: Workbench, memberId: string) {
-    return resourceApplicationsEnabled && item.grants === undefined && demoWorkbenchIds.has(item.id)
+    return !applicationAccess.rules[item.id] && resourceApplicationsEnabled && item.grants === undefined && demoWorkbenchIds.has(item.id)
       && (workbenchShortcuts.get(memberId) ?? []).includes(item.id) && isAssetDiscoverable(item)
   }
 
@@ -3571,6 +3597,8 @@ export const usePlatformStore = defineStore('platform', () => {
   function conversationAssistantIssue(id: string, memberId = currentUser.value.id) {
     const assistant = state.assistants.find(item => item.id === resolveAssistantId(id, memberId))
     if (!assistant) return '原助理已删除或不存在。'
+    const decision=applicationDecision(assistant.id,memberId)
+    if(decision && decision!=='use')return '当前账号暂无使用权限，请前往应用探索查看。'
     const hasAccess = (assistant.scope !== 'organization' && assistant.userId === memberId)
       || capabilityMemberIds(assistant.id, assistant.allowedUserIds).includes(memberId)
     if (!hasAccess) return '当前账号已无法使用此会话的助理，请联系助理归属人或管理员恢复使用权限。'
@@ -3956,8 +3984,10 @@ export const usePlatformStore = defineStore('platform', () => {
         }))
         const officeDocument = cad ?? (conversation.etDrawing ? draftEtDrawingReply(content, conversation.etDrawing)
           : draftOfficeDocument(content, [...allowedFiles, ...attachments]))
-        const reply = officeDocument ?? draftReply(content, configuration.assistantName ?? latest.assistant.name,
-          [...allowedFiles, ...attachments].map(file => file.name), resourceNames)
+        const published=latest.assistant.studio?.view
+        const preview=published&&exampleResponse(content,id=>published.examples.includes(id))
+        const reply = officeDocument ?? (preview?{text:preview.text,artifactName:undefined}:draftReply(content, configuration.assistantName ?? latest.assistant.name,
+          [...allowedFiles, ...attachments].map(file => file.name), resourceNames))
         conversation.messages.push(newMessage('assistant', reply.text, { artifactName: reply.artifactName, model,
           ...(officeDocument ? { artifactContent: officeDocument.artifactContent, references: allowedFiles.map(file => file.id) } : {}) }))
       }
@@ -4212,6 +4242,7 @@ export const usePlatformStore = defineStore('platform', () => {
     restoreDismissedMcp: (id: string, memberId: string, via: ResourceAssignmentSource) => restoreDismissedResource(id, memberId, via, 'MCP'),
     resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId, assistantResourceIds, defaultCapabilityIds,
     assistantBindingExtension, extensionEntryEnabled,
+    applicationAccess, applicationDecision,
     ...toRefs(state), currentUser, myAssistants, sharedAssistants, editableAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds, catalogResources, capabilityExtensions,
     cadDrawings, cadKey, cadHost, openCadDrawing, saveCadOutput,
     sessionExtensions, sessionExtensionDirectoryFor, activeSessionExtensions, setSessionExtensionEnabled,

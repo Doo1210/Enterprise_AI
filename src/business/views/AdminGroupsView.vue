@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElSwitch } from 'element-plus'
+import { ElMessage, ElSwitch, ElDrawer } from 'element-plus'
 import { Pencil, Plus, Search, Trash2 } from 'lucide-vue-next'
 import FilterTabs from '@/business/components/FilterTabs.vue'
 import ListPagination from '@/business/components/ListPagination.vue'
@@ -36,6 +36,22 @@ const paging = useListPaging({
 })
 const pageGroups = computed(() => paging.slice(groups.value))
 const creating = ref(false)
+const inspecting=ref<OrganizationGroup>()
+const related=computed(()=>{
+  const group=inspecting.value
+  if(!group)return []
+  // 按保存时的分组来源查找，成员后来离组也能追溯。
+  const ids=new Set([...group.capabilityIds,...organization.capabilities.map(a=>a.id),
+    ...platform.organizationConnections.map(c=>c.id),...Object.keys(platform.organizationExtensionGrants)])
+  return [...ids].flatMap(id=>{
+    const target=platform.sharingTarget(id)
+    if(!target||!platform.canDistributeResource(id))return []
+    const legacy=group.capabilityIds.includes(id)
+    const selected=platform.resourceAssignments(id).filter(g=>g.sourceGroupIds?.includes(group.id))
+    if(!legacy&&!selected.length)return []
+    return [{id,name:target.item.name,detail:legacy?'分组授权':'选定成员 · '+selected.length+' 人'}]
+  })
+})
 const action = ref<{ group: OrganizationGroup; type: GroupAction }>()
 
 function closeEditor() {
@@ -62,7 +78,7 @@ function toggle(group: OrganizationGroup) {
 
 <template>
   <div v-if="organization.canManageGroups" class="page page-surface page-with-control-inset list-page">
-    <PageHeader admin-tabs title="用户分组">
+    <PageHeader title="用户分组">
       <template #actions><el-button type="primary" class="new-group" :icon="Plus" @click="creating = true">新建分组</el-button></template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
         <FilterTabs v-model="status" label="按分组状态筛选"
@@ -91,7 +107,8 @@ function toggle(group: OrganizationGroup) {
                 </td>
                 <td>
                   <div class="organization-list-actions group-actions">
-                    <el-button link type="primary" :icon="Pencil" :aria-label="'编辑' + group.name" @click="showDetail(group.id)">编辑</el-button>
+                    <el-button link type="primary" @click="inspecting=group">查看授权</el-button>
+                    <el-button link type="primary" :icon="Pencil"  :aria-label="'编辑' + group.name" @click="showDetail(group.id)">编辑</el-button>
                     <el-button link type="danger" :icon="Trash2" :aria-label="'删除' + group.name" @click="action = { type: 'delete', group }">删除</el-button>
                   </div>
                 </td>
@@ -103,6 +120,12 @@ function toggle(group: OrganizationGroup) {
       </template>
       <el-empty v-else :description="query || status ? '没有符合条件的分组' : '暂无用户分组'" />
     </div>
+    <ElDrawer :model-value="!!inspecting" title="关联授权" size="min(440px,95vw)" append-to-body @close="inspecting=undefined">
+      <strong>{{ inspecting?.name }}</strong>
+      <p class="muted">按分组批量选人时，授权保存在选定成员名下，后续增减组员不改变已有授权。</p>
+      <div v-for="a in related" :key="a.id" class="related"><span>{{ a.name }}</span><small>{{ a.detail }}</small></div>
+      <el-empty v-if="!related.length" description="暂无可查看的关联授权"/>
+    </ElDrawer>
     <GroupEditorDialog v-if="creating || detailId" :key="detailId" :group-id="detailId" @close="closeEditor" />
     <GroupActionDialog v-if="action" :group="action.group" :action="action.type" @confirm="confirmAction" @close="action = undefined" />
   </div>
@@ -118,7 +141,8 @@ th { background: var(--admin-header-surface); color: var(--muted); font-size: 12
 td { border-top: 1px solid var(--admin-stroke); }
 th:first-child { width: 25%; }
 :is(th, td):nth-child(3), :is(th, td):nth-child(4) { width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
-th:last-child { width: 136px; text-align: right; }
+.related{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}
+th:last-child { width: 216px; text-align: right; }
 tbody tr:hover { background: var(--admin-row-hover); }
 .group-list-name { color: inherit; }
 .group-list-name:hover { color: var(--link); }

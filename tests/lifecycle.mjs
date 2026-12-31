@@ -5,7 +5,7 @@ const server=await createServer({configFile:false,server:{middlewareMode:true,ws
 try {
   const { seedObjects }=await server.ssrLoadModule('/src/development/smart/objects.ts')
   const { initialQuality, evaluate, rate, status, simulate, revision }=await server.ssrLoadModule('/src/development/lifecycle/quality.ts')
-  const { changes }=await server.ssrLoadModule('/src/development/lifecycle/versions.ts')
+  const { changes, snapshots, nextTag, tagIssue, dependencies, versionBundle }=await server.ssrLoadModule('/src/development/lifecycle/versions.ts')
   const objects=seedObjects()
   const find=id=>objects.find(o=>o.id===id)
   const q=initialQuality(true,objects,'测试成员')
@@ -43,6 +43,24 @@ try {
   assert.doesNotMatch(simulate(objects,agent,'检查尺寸',true).output,/需复核/)
   assert.match(simulate(objects,agent,'检查尺寸',true,true).output,/需复核/)
   assert.equal(changes(agent,find).length,2)
+  const skill=find('check')
+  skill.candidates=[{tag:'v2.3.0',content:skill.saved,at:Date.now()}]
+  assert.equal(nextTag(skill),'v2.3.1')
+  assert.equal(tagIssue(skill,'v2.3.0'),'该版本号已存在')
+  assert(tagIssue(skill,'invalid'))
+  assert.equal(snapshots(skill)[0].tag,'v2.3.0')
+  const test={...agent,config:JSON.parse(agent.saved)}
+  test.versions=[{tag:'v2.0.0',content:agent.saved,dependencies:dependencies(test,find)}]
+  assert.equal(test.versions[0].dependencies.find(x=>x.id==='check').tag,'v2.3.0')
+  skill.candidates.unshift({tag:'v2.3.1',content:skill.saved,at:Date.now()+1})
+  const trace=simulate(objects,test,'检查尺寸',true,true).trace
+  assert.match(trace.find(x=>x.id==='check').detail,/v2.3.0/)
+  assert.equal(trace.find(x=>x.id==='check').error,'')
+  const bundle=versionBundle(test,test.versions[0],objects,true)
+  assert(bundle.resources['check@v2.3.0'])
+  assert(!bundle.resources['check@v2.3.1'])
+  assert.throws(()=>versionBundle(test,test.versions[0],objects.filter(o=>o.id!=='check'),true),/缺少依赖/)
+  assert.throws(()=>versionBundle(test,{...test.versions[0],dependencies:[]},objects,true),/未锁定版本/)
   console.log('开发空间评测、结果标注、版本对比和依赖检查通过')
 } finally {
   await server.close()

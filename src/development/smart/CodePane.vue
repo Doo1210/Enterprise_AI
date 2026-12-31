@@ -7,11 +7,13 @@ import CodingEditor from '../components/CodingEditor.vue'
 import StudioDivider from '../components/StudioDivider.vue'
 import '../components/coding-editor.css'
 import type { Resource,Config } from './objects'
+import { useAppDebug } from '../debug/store'
 import { useBuilder } from './store'
 import { entry, sources, writeSource } from './source'
 const props=defineProps<{item:Resource;standalone?:boolean;workbench?:boolean}>()
 const emit=defineEmits<{quote:[text:string,path:string,offset?:number]}>()
 const b=useBuilder()
+const debug=useAppDebug()
 const item=props.item
 const id=item.id
 const main=entry(item.kind,item.config)
@@ -144,6 +146,7 @@ function step(){
 }
 function run(){
   if(props.standalone)return
+  if(item.kind==='apps'&&(paused.value||!points.value.length)){paused.value=undefined;return debug.launch(item)}
   if(paused.value) return stop()
   b.debug(item)
   const first=points.value[0]

@@ -54,7 +54,7 @@ function mark(index:number,value?:boolean){
     </div>
     <template #footer>
       <ElButton @click="$emit('close')">关闭</ElButton>
-      <ElButton type="primary" @click="$emit('retry')">发起复评</ElButton>
+      <ElButton v-if="o" type="primary" @click="$emit('retry')">发起复评</ElButton>
     </template>
   </ElDialog>
 </template>

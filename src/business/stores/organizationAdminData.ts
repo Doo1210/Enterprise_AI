@@ -29,6 +29,13 @@ export interface ImportedCapabilityExtension {
 }
 
 export interface OrganizationCapabilityFields extends ResourceGovernanceFields {
+  studio?: {
+    spaceId: string
+    spaceName: string
+    objectId: string
+    view: import('@/development/lifecycle/experience').Experience
+    dependencies: string[]
+  }
   hiddenFromExplore?: boolean
   deployment?: PackageDeployment
   discoverable?: boolean

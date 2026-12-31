@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, defineAsyncComponent } from 'vue'
 import { ArrowDown, ArrowUp, X, Plus, Play, Save, CodeXml, CirclePlay, CircleStop, Workflow, Terminal } from 'lucide-vue-next'
+import { ElSelect, ElOption } from 'element-plus'
 import { kinds, type Resource, check, skillFiles } from './objects'
 import { sources,workbenchPreview } from './source'
+import { useAppDebug } from '../debug/store'
 import { useBuilder } from './store'
 import ObjectIcon from './ObjectIcon.vue'
 import SkillDetail from '@/business/components/asset-details/SkillDetail.vue'
@@ -12,6 +14,7 @@ const Bindings=defineAsyncComponent(()=>import('./Bindings.vue'))
 const props=defineProps<{item:Resource;standalone?:boolean;embedded?:boolean;workbenchPane?:string}>()
 const emit=defineEmits<{open:[id:string]; quote:[text:string,path?:string,offset?:number]}>()
 const b=useBuilder()
+const debug=useAppDebug()
 const o=computed(()=>props.item)
 const c=computed(()=>o.value.config)
 const ide=computed(()=>['apps','tools','plugins'].includes(o.value.kind))
@@ -36,6 +39,7 @@ function run() {
     b.recordDebug(o.value)
     test.value=check(o.value)||'模拟调试通过，已检查 '+c.value.refs.length+' 个直接引用。'
   } else if(ide.value && tab.value==='代码') code.value?.run()
+  else if(o.value.kind==='apps')debug.launch(o.value)
   else b.debug(o.value)
 }
 defineExpose({run})
@@ -130,6 +134,13 @@ function move(index:number,offset:number) {
         <Bindings :item="o" :kind="tab==='能力'?'skills':'agents'" :standalone="standalone" @open="emit('open',$event)"/>
         <Bindings :item="o" kind="tools" :standalone="standalone" @open="emit('open',$event)"/>
         <template v-if="tab==='Agent 配置'">
+          <label v-if="b.grants.length||c.enterpriseRefs?.length">企业应用与资源
+            <ElSelect v-model="c.enterpriseRefs" multiple filterable :disabled="!b.directory.edit" aria-label="引用企业应用与资源" placeholder="选择本空间已获授权的智能体或资源">
+              <ElOption v-for="item in b.grants.filter(g=>g.type!=='工作台')" :key="item.id" :label="item.name+' · '+item.type" :value="item.id" :disabled="!item.available"/>
+              <ElOption v-for="id in c.enterpriseRefs?.filter(id=>!b.grants.some(g=>g.id===id))" :key="id" :value="id" label="已撤销授权" disabled/>
+            </ElSelect>
+            <small v-if="b.grantIssue(c.enterpriseRefs)">{{ b.grantIssue(c.enterpriseRefs) }}</small>
+          </label>
           <label>工作台上下文<textarea v-model="c.context" rows="4"/></label>
           <p class="hint">进入工作台或切换智能体时，自动提供此处启用的工具和上下文。</p>
         </template>

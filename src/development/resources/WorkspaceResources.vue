@@ -3,15 +3,20 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CodeXml, Plus, Upload } from 'lucide-vue-next'
 import { ElButton, ElMessage } from 'element-plus'
+import { dshTools } from '@/business/dshTools'
+import ToolCatalogGroups from '@/business/components/ToolCatalogGroups.vue'
 import AssistantCardAction from '@/business/components/AssistantCardAction.vue'
 import SkillImportDialog from '@/business/components/SkillImportDialog.vue'
 import KnowledgeLibraryEditor from '@/business/components/KnowledgeLibraryEditor.vue'
 import type { KnowledgeLibraryDraft } from '@/business/stores/organizationAdmin'
 import type { ImportedSkill } from '@/business/skillPackage'
+import VersionManager from '../lifecycle/VersionManager.vue'
 import { objectLink } from '../lifecycle/quality'
 import { kinds, referenceOnly, type Resource } from '../smart/objects'
 import { useBuilder } from '../smart/store'
-import ResourceTable from './ResourceTable.vue'
+import StudioCatalog from './StudioCatalog.vue'
+import EnterpriseResources from './EnterpriseResources.vue'
+import AssistantCard from '@/business/components/AssistantCard.vue'
 import ResourceDetail from './ResourceDetail.vue'
 import { categories, documents, field, skillConfig, version, type Category } from './details'
 
@@ -21,7 +26,7 @@ const router=useRouter()
 const kind=route.path.slice(1) as Category
 const meta=categories[kind]
 const noun=kinds[kind].title
-const title=kind==='knowledge'?'知识':noun
+const title=({skills:'技能',tools:'工具',flows:'工作流',knowledge:'知识',connectors:'连接器'} as const)[kind]
 const items=computed(()=>b.w.objects.filter(o=>o.kind===kind))
 const selected=computed(()=>items.value.find(o=>o.id===route.query.object))
 const list=computed(()=>({path:'/'+kind,query:{q:route.query.q,filter:route.query.filter}}))
@@ -85,30 +90,39 @@ function openRelated(id:string){
 </script>
 
 <template>
-  <ResourceDetail v-if="selected" :key="selected.id" :item="selected" :parent="{label:title,to:list}"
+  <StudioCatalog v-if="kind==='tools'&&route.query.tab==='builtin'" title="工具" :rows="dshTools"
+    :describe="tool=>[tool.name,tool.description,tool.toolIdentifier,tool.purpose,tool.condition??'','内置工具']">
+    <template #grouped="{rows}"><ToolCatalogGroups :tools="rows" hide-builtin-tag/></template>
+  </StudioCatalog>
+  <EnterpriseResources v-else-if="route.query.tab==='shared'" :title="title"/>
+  <VersionManager v-else-if="selected&&route.query.section==='versions'" :key="[b.directory.current.id,b.directory.me,selected.id].join('/')"
+    :item="selected" :parent="{label:title,to:list}"/>
+  <ResourceDetail v-else-if="selected" :key="selected.id" :item="selected" :parent="{label:title,to:list}"
     :editing="editing" :edit-label="meta.edit" @edit="edit(selected)" @smart="start(selected)"
     @view="router.replace(location(selected))" @open="openRelated"/>
-  <ResourceTable v-else :title="title" :noun="noun" :icon="kinds[kind].icon" :columns="[meta.field,'版本']"
-    :filters="['全部状态','已发布','草稿','未保存']" :rows="items" :category="category"
-    :describe="o=>({name:o.config.name||'未命名'+noun,description:o.config.description})" :location="o=>location(o)">
+  <StudioCatalog v-else :title="title" :rows="items" :filters="['全部状态','已发布','草稿','未保存']"
+    :category="category" :describe="o=>[o.config.name,o.config.description,o.config.skillPackage?.slug??'']">
     <template v-if="editable" #actions>
       <RouterLink class="el-button" :to="meta.directory">{{ kind==='flows'?'场景联调':'查看目录' }}</RouterLink>
       <ElButton v-if="kind==='skills'" :icon="Upload" @click="importing=true">导入技能</ElButton>
       <ElButton type="primary" :icon="Plus" @click="create">新建{{ noun }}</ElButton>
     </template>
-    <template #suffix="{row}">
-      <RouterLink v-if="row.sample&&editable" class="sample-link" :to="{path:'/smart',query:{app:row.sample}}"
-        role="button" :aria-label="'打开 '+row.config.name+' 代码编辑器'" title="打开示例代码编辑器"><CodeXml :size="16"/></RouterLink>
+    <template #default="{row}">
+      <AssistantCard class="object" :kind="title" :name="row.config.name||'未命名'+noun" :detail="location(row)"
+        :description="row.config.description||'暂无用途说明'" :metadata="[field(row,b.consumers(row.id)),version(row)].join(' · ')">
+        <template v-if="row.sample&&editable" #switch>
+          <RouterLink class="sample-link" :to="{path:'/smart',query:{app:row.sample}}"
+            role="button" :aria-label="'打开 '+row.config.name+' 代码编辑器'" title="打开示例代码编辑器"><CodeXml :size="16"/></RouterLink>
+        </template>
+        <template v-if="editable" #actions>
+          <AssistantCardAction v-if="!referenceOnly(kind)" kind="chat" label="在智能开发中打开" text="智能开发" :name="row.config.name" @click="start(row)"/>
+          <AssistantCardAction v-else kind="view" label="查看详情" text="查看详情" :name="row.config.name" :to="location(row)"/>
+          <AssistantCardAction :kind="referenceOnly(kind)?'configure':'edit'" secondary
+            :text="meta.edit" :label="meta.edit" :name="row.config.name" @click="edit(row)"/>
+        </template>
+      </AssistantCard>
     </template>
-    <template #first="{row}">{{ field(row,b.consumers(row.id)) }}</template>
-    <template #second="{row}">{{ version(row) }}</template>
-    <template #operations="{row}">
-      <AssistantCardAction v-if="editable&&!referenceOnly(kind)" kind="chat" label="在智能开发中打开" text="智能开发" :name="row.config.name" @click="start(row)"/>
-      <AssistantCardAction v-else kind="view" label="查看详情" text="查看详情" :name="row.config.name" :to="location(row)"/>
-      <AssistantCardAction v-if="editable" :kind="referenceOnly(kind)?'configure':'edit'" secondary
-        :text="meta.edit" :label="meta.edit" :name="row.config.name" @click="edit(row)"/>
-    </template>
-  </ResourceTable>
+  </StudioCatalog>
   <SkillImportDialog v-if="kind==='skills'&&editable" v-model="importing" :import-studio="importSkill"/>
   <KnowledgeLibraryEditor v-if="kind==='knowledge'&&editable" v-model="knowledgeOpen" via="studio"
     :resource-id="library?.id" :studio-draft="knowledgeDraft" :save-studio="saveLibrary" @saved="openLibrary"/>

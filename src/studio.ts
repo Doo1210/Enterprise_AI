@@ -1,7 +1,7 @@
 import { sample } from './notifications'
 import {
   Blocks, BookOpen, Cable, ChartNoAxesCombined, Cpu, FlaskConical, LayoutGrid, Logs,
-  Plug, Puzzle, Rocket, Settings, SquareCode, UsersRound, Workflow, Wrench,
+  Plug, Rocket, Settings, SquareCode, UsersRound, Workflow, Wrench,
 } from 'lucide-vue-next'
 import { link } from './navigation'
 import { mountPlatform } from './main'
@@ -12,9 +12,8 @@ mountPlatform({
     { title: '', items: [link('smart', '智能开发', SquareCode)] },
     { title: '开发与部署', items: [
       link('applications', '应用开发', LayoutGrid),
-      link('plugins', '扩展开发', Puzzle),
       link('evaluation', '评测中心', FlaskConical),
-      link('release', '版本与发布', Rocket),
+      link('release', '发布管理', Rocket),
     ] },
     { title: '资源中心', items: [
       link('models', '模型', Cpu), link('skills', '技能', Blocks),
@@ -31,7 +30,7 @@ mountPlatform({
   ],
   notices: [
     sample('result', 'evaluation', 8, '评测已完成', '图纸审查 Agent 的评测结果已生成。', '/evaluation'),
-    sample('version', 'release', 43, '新版本已发布', '在版本与发布中查看发布记录。', '/release'),
+    sample('version', 'release', 43, '新版本已发布', '查看图纸审查智能体的发布记录。', '/release?object=drawing&tab=records'),
     sample('flow', 'flow', 182, '工作流运行完成', '文档处理流程已执行完毕。', '/flows', true),
     sample('knowledge', 'resource', 1460, '知识库已更新', '知识库中的文档已完成索引。', '/knowledge', true),
     sample('space', 'system', 2900, '工作空间用量已汇总', '可查看近期的空间资源使用情况。', '/space/usage', true),

@@ -1,12 +1,16 @@
+import { migrateChannels } from '../lifecycle/channels'
+import { isApp, usePublications } from '../lifecycle/publication'
 import { extensionTemplate,renameFiles,type Build } from '../extensions/source'
 import { computed, reactive, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { ElMessage } from 'element-plus'
-import { grantedItems } from '../spaces/grants'
+import { usePlatformStore } from '@/business/stores/platform'
+import { memberItems } from '../spaces/grants'
 import { useSpaces, objectsKey, qualityKey, dateLabel, readDemo, writeDemo } from '../spaces/store'
 import { initialQuality, simulate, type Quality, type Run } from '../lifecycle/quality'
+import { nextTag, tagIssue, dependencies, snapshots } from '../lifecycle/versions'
 import { entry, sources, writeSource } from './source'
-import { referenceOnly, kinds, makePlan, models, seedObjects, check, resource, uid, type Kind, type Mode, type Plan, type Patch, type Resource, type Turn } from './objects'
+import { referenceOnly, kinds, makePlan, models, seedObjects, check, resource, uid, type Kind, type Mode, type Plan, type Patch, type Resource, type Version, type Turn } from './objects'
 
 type Layout = 'agent'|'editor'
 type Panel = 'directory'|'chat'|'edit'|'list'
@@ -52,7 +56,9 @@ function workspace(spaceId:string,demo:boolean) {
     ['生产进度工作台',['factory','stock'],3090],
     ['工艺卡送审',['review','check'],5800],
   ] as const) {
-    const s = session(name,[...ids],age)
+    const remaining=ids.filter(id=>objects.some(o=>o.id===id))
+    if(remaining[0]!==ids[0])continue
+    const s = session(name,remaining,age)
     s.tabs=s.tabs.filter(id=>!referenceOnly(objects.find(o=>o.id===id)!.kind))
     if(ids[0]==='buyer') {
       const request = '构建采购管理工作台，支持订单查询、供应商评估和采购审批。'
@@ -62,7 +68,7 @@ function workspace(spaceId:string,demo:boolean) {
       s.tab='plan'
       s.turns.push({user:request,answer:'已拆解开发需求，建议复用工作空间的订单查询、ERP 连接器和采购制度。请确认开发方案。',plan:s.plan})
     } else {
-      s.turns.push({user:'检查'+name+'的配置和引用关系。',answer:'已检查当前配置，关联对象均可用。可以继续修改配置，或运行调试查看结果。',objects:[...ids]})
+      s.turns.push({user:'检查'+name+'的配置和引用关系。',answer:'已检查当前配置，关联对象均可用。可以继续修改配置，或运行调试查看结果。',objects:[...s.ids]})
     }
     s.archived=ids[0]==='review'
     sessions.push(s)
@@ -73,7 +79,8 @@ function workspace(spaceId:string,demo:boolean) {
 
 export const useBuilder = defineStore('object-builder',()=>{
   const directory=useSpaces()
-  const grants=computed(()=>grantedItems(directory.current,directory.enterpriseItems))
+  const platform=usePlatformStore()
+  const grants=computed(()=>memberItems(directory.current,directory.enterpriseItems,platform,directory.me))
   function grantIssue(ids?:string[]){
     return ids?.some(id=>!grants.value.some(item=>item.id===id&&item.available))?'企业资源不可用，请移除引用或联系管理员重新授权':''
   }
@@ -90,6 +97,7 @@ export const useBuilder = defineStore('object-builder',()=>{
     const space=directory.current
     records[space.id] ??= readDemo<Quality>(qualityKey(space.id)) ??
       initialQuality(space.demo,w.value.objects,directory.creator(space))
+    migrateChannels(records[space.id].channels,w.value.objects)
   },{immediate:true,flush:'sync'})
   const quality=computed(()=>records[directory.current.id])
   watch(quality,value=>writeDemo(qualityKey(directory.current.id),value),{deep:true,immediate:true})
@@ -228,17 +236,48 @@ export const useBuilder = defineStore('object-builder',()=>{
   }
   function deleteExtension(o:Resource){
     if(!directory.edit||o.kind!=='plugins'||!w.value.objects.includes(o)||consumers(o.id).length)return false
+    return removeObject(o)
+  }
+  function applicationDeleteIssue(o:Resource){
+    if(!directory.edit||!isApp(o)||!w.value.objects.includes(o))return '当前应用不可编辑。'
+    const refs=w.value.objects.filter(item=>item!==o&&(
+      item.config.refs.includes(o.id)||JSON.parse(item.saved).refs.includes(o.id)||
+      snapshots(item).some(v=>v.dependencies?.some(dep=>dep.id===o.id))
+    ))
+    if(refs.length)return '「'+o.config.name+'」仍被以下对象或其版本引用，无法删除。'+refs.map(x=>x.config.name).join('、')
+    if(usePublications().pending(o.id))return '该应用有待审批的发布申请，请先在「发布管理」中撤回申请或等待审批完成。'
+    if(quality.value.channels.some(ch=>ch.object===o.id&&ch.enabled&&!ch.draft))
+      return '该应用仍有启用的发布渠道，请先在「发布管理」中下架应用或停用渠道。'
+    if(o.versions.length&&!directory.publish)return '请联系有发布权限的成员先下架该应用。'
+    return ''
+  }
+  function deleteApplication(o:Resource){
+    const issue=applicationDeleteIssue(o)
+    if(issue){ElMessage.warning(issue);return false}
+    quality.value.channels=quality.value.channels.filter(c=>c.object!==o.id)
+    for(const set of quality.value.datasets)if(set.object===o.id)set.object=undefined
+    return removeObject(o)
+  }
+  function removeObject(o:Resource){
     w.value.objects=w.value.objects.filter(x=>x!==o)
     for(const session of w.value.sessions){
       session.ids=session.ids.filter(id=>id!==o.id)
       session.tabs=session.tabs.filter(id=>id!==o.id)
       session.mentions=session.mentions.filter(id=>id!==o.id)
+      for(const turn of session.turns){
+        if(turn.objects)turn.objects=turn.objects.filter(id=>id!==o.id)
+        if(turn.patch?.id===o.id)turn.patch=undefined
+      }
+      if(session.patch?.id===o.id){
+        session.patch=undefined
+        session.tabs=session.tabs.filter(id=>id!=='diff')
+        if(session.tab==='diff')session.tab=session.tabs[0]||''
+      }
       if(session.tab===o.id)session.tab=session.tabs[0]||''
       if(!session.tab)session.editOpen=false
-      if(session.patch?.id===o.id)session.patch=undefined
     }
     persist()
-    directory.log('开发','删除会话扩展',o.config.name)
+    directory.log('开发','删除'+kinds[o.kind].title,o.config.name)
     return true
   }
   function rename(o:Resource,name:string) {
@@ -255,18 +294,48 @@ export const useBuilder = defineStore('object-builder',()=>{
     persist()
     directory.log('开发','重命名'+kinds[o.kind].title,name,'原名称为「'+previous+'」')
   }
-  function publish(o:Resource,note='') {
-    if(!directory.publish||!save(o,'publish')) return false
+  // 首次创建时按依赖顺序保存没有版本的内部资源，只使用它们已保存的配置。
+  function versionPlan(o:Resource){
+    const needed:Resource[]=[]
+    const visiting=new Set<string>()
+    let error=''
+    function visit(item:Resource){
+      if(visiting.has(item.id)){error='存在循环引用，请检查「'+item.config.name+'」';return}
+      visiting.add(item.id)
+      const config=item===o?item.config:JSON.parse(item.saved)
+      const issue=check({...item,config})||grantIssue(config.enterpriseRefs)
+      if(issue){error=config.name+' · '+issue;return}
+      for(const id of config.refs){
+        if(config.disabled.includes(id))continue
+        const dep=find(id)
+        if(!dep){error='找不到引用的资源，请检查「'+config.name+'」';return}
+        if(!snapshots(dep).length&&!needed.includes(dep))visit(dep)
+        if(error)return
+      }
+      visiting.delete(item.id)
+      if(item!==o)needed.push(item)
+    }
+    visit(o)
+    return {needed,error}
+  }
+  function createVersion(o:Resource,note:string,tag=nextTag(o)){
+    if(!directory.edit||!w.value.objects.includes(o))return false
+    const plan=versionPlan(o)
+    const error=tagIssue(o,tag)||plan.error
+    if(error){ElMessage.warning(error);return false}
+    if(!save(o,'publish'))return false
     const at=Date.now()
-    const dependencies=o.config.refs.filter(id=>!o.config.disabled.includes(id)).map(id=>{
-      const dep=find(id)
-      return {id,name:dep?.config.name||id,tag:dep?.versions[0]?.tag||'未发布'}
-    })
-    o.versions.unshift({tag:'v1.0.'+o.versions.length,content:o.saved,time:dateLabel(at,true),at,
-      author:directory.nameOf(directory.me),note:note.trim()||(!o.versions.length?'首次发布':'更新配置'),dependencies})
+    for(const item of [...plan.needed,o]){
+      const config=JSON.parse(item.saved)
+      const v:Version={tag:item===o?tag:nextTag(item),content:item.saved,time:dateLabel(at,true),at,
+        author:directory.nameOf(directory.me),note:item===o?note.trim():'随「'+o.config.name+'」'+tag+' 创建',
+        dependencies:dependencies({...item,config},find)}
+      item.candidates??=[]
+      item.candidates.unshift(v)
+      directory.log('开发','创建版本',config.name,v.tag)
+    }
     persist()
-    directory.log('发布','发布'+kinds[o.kind].title,o.config.name,o.versions[0].tag)
-    ElMessage.success('已在当前工作空间模拟发布 '+o.versions[0].tag)
+    if(!isApp(o))ElMessage.success('已创建 '+tag)
     return true
   }
   function confirm(plan:Plan) {
@@ -304,11 +373,13 @@ export const useBuilder = defineStore('object-builder',()=>{
     s.value.editOpen=true
     w.value.panel='edit'
   }
-  function recordDebug(o:Resource,joint=false,input='',online=false,extra:Resource[]=[]):Run|undefined {
+  function recordDebug(o:Resource,joint=false,input='',online=false,extra:Resource[]=[],tag?:string):Run|undefined {
     if(!directory.edit||!w.value.objects.includes(o)||(online&&!o.versions.length)) return
-    const result=simulate(w.value.objects,o,input,joint,online,extra,grantIssue)
+    const selected=tag?o.versions.find(v=>v.tag===tag):o.versions[0]
+    if(online&&!selected)return
+    const result=simulate(w.value.objects,online&&selected?{...o,versions:[selected]}:o,input,joint,online,extra,grantIssue)
     const run={id:uid(),object:o.id,name:o.config.name,actor:directory.nameOf(directory.me),at:Date.now(),
-      joint,input,version:online?o.versions[0].tag:'草稿',...result}
+      joint,input,version:online&&selected?selected.tag:'草稿',...result}
     quality.value.runs.unshift(run)
     directory.meter(o.config.name,o.config.model,0,true)
     directory.log('开发',joint?'联合调试':'调试',o.config.name)
@@ -436,5 +507,5 @@ export const useBuilder = defineStore('object-builder',()=>{
     p.status=action
     open(o.id)
   }
-  return {directory,grants,grantIssue,quality,w,s,active,agentWorkbench,currentDock,linked,target,find,dirty,consumers,create,activate,fresh,remove,open,close,start,setLayout,save,saveWorkbenchFiles,saveExtension,deleteExtension,rename,publish,confirm,dock,debug,recordDebug,send,resolve}
+  return {directory,grants,grantIssue,quality,w,s,active,agentWorkbench,currentDock,linked,target,find,dirty,consumers,create,activate,fresh,remove,open,close,start,setLayout,save,saveWorkbenchFiles,saveExtension,deleteExtension,applicationDeleteIssue,deleteApplication,rename,versionPlan,createVersion,persist,confirm,dock,debug,recordDebug,send,resolve}
 })

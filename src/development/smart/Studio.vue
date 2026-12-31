@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import PanelToggleIcon from '@/components/PanelToggleIcon.vue'
 import NewConversationIcon from '@/components/NewConversationIcon.vue'
+import { activeTags } from '../lifecycle/channels'
+import { useRouter } from 'vue-router'
+import { objectLink } from '../lifecycle/quality'
+import { isApp, wasLive } from '../lifecycle/publication'
+import { snapshots } from '../lifecycle/versions'
+import VersionDialog from '../lifecycle/VersionDialog.vue'
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElDialog,ElPopover,ElSwitch,ElMessage } from 'element-plus'
-import { Eye, Settings2, ChevronDown, MessageSquare, Play, Settings, GitFork, Tags, PanelsTopLeft, Send, List, CodeXml, Check, Search, FolderOpen } from 'lucide-vue-next'
-import { useShell } from '@/store'
+import { Eye, Settings2, ChevronDown, MessageSquare, Play, Settings, GitFork, Tags, PanelsTopLeft, ArrowUpRight, Send, List, CodeXml, Check, Search, FolderOpen } from 'lucide-vue-next'
 import { useBuilder } from './store'
 import { developmentKinds, kinds, type Resource } from './objects'
 import StudioDivider from '../components/StudioDivider.vue'
@@ -19,8 +24,8 @@ import { useApplicationSidebar } from './workbenchProject'
 import ObjectIcon from './ObjectIcon.vue'
 import './shared.css'
 
-const shell=useShell()
-const b=useBuilder()
+const publication=ref<InstanceType<typeof VersionDialog>>()
+const b=useBuilder(),router=useRouter()
 const {s,w,target,agentWorkbench,currentDock}=storeToRefs(b)
 const appPanel=ref('')
 const workbench=computed(()=>s.value.editOpen ? agentWorkbench.value : undefined)
@@ -187,7 +192,8 @@ onUnmounted(()=>{observer.disconnect();window.removeEventListener('keydown',keyb
                 </template>
                 <button :class="workbench?'primary':'minor'" aria-label="调试" title="运行并调试" @click="workspace?.run()"><Play :size="13"/><span>{{ workbench?'运行并调试':'调试' }}</span></button>
                 <button class="minor" aria-label="版本管理" title="版本管理" @click="dialog='版本管理'"><Tags :size="15"/><span>版本管理</span></button>
-                <button v-if="b.directory.publish" :class="workbench?'minor':'primary'" aria-label="发布" title="发布" @click="dialog='发布对象'"><Send :size="14"/><span>发布</span></button>
+                <button v-if="target&&isApp(target)" :class="workbench?'minor':'primary'" aria-label="前往应用开发" title="前往应用开发创建版本" @click="router.push(objectLink(target))"><ArrowUpRight :size="14"/><span>前往应用开发</span></button>
+                <button v-else-if="target&&b.directory.publish" :class="workbench?'minor':'primary'" aria-label="发布" title="发布" @click="publication?.open('发布版本')"><Send :size="14"/><span>发布</span></button>
                 <i></i>
               </template>
               <ElPopover v-model:visible="panelMenu" trigger="click" width="260" placement="bottom-end" :show-arrow="false">
@@ -233,6 +239,7 @@ onUnmounted(()=>{observer.disconnect();window.removeEventListener('keydown',keyb
       </div>
     </div>
     <WorkbenchOptions v-if="workbench" v-model="appPanel" :workbench="workbench" @open="b.open"/>
+    <VersionDialog v-if="target&&!isApp(target)" :key="target.id" ref="publication" :item="target"/>
     <ElDialog :model-value="!!dialog" @close="dialog=''" :title="dialog" align-center width="min(440px,94vw)" destroy-on-close>
       <div class="builder-ui preferences">
         <template v-if="dialog==='开发设置'">
@@ -247,15 +254,13 @@ onUnmounted(()=>{observer.disconnect();window.removeEventListener('keydown',keyb
         </template>
         <template v-else-if="target && dialog">
           <b class="row"><ObjectIcon :kind="target.kind"/>{{ target.config.name }}</b>
-          <template v-if="dialog==='发布对象'">
-            <p class="hint">将保存当前配置，并在「{{ shell.space }}」模拟发布 v1.0.{{ target.versions.length }}。关联对象的版本保持不变。</p>
-            <button class="primary end" @click="b.publish(target)&&(dialog='')">确认发布</button>
-          </template>
-          <template v-else>
-            <p class="hint">载入版本会替换当前草稿，保存后生效。</p>
-            <p v-if="!target.versions.length">该对象尚未发布</p>
-            <div v-for="v in target.versions" :key="v.tag" class="row version">{{ v.tag }}<small>{{ v.time }}</small><button class="link end" @click="restore(v.content)">载入草稿</button></div>
-          </template>
+          <button v-if="!isApp(target)" class="primary" @click="dialog='';publication?.open('创建版本')">创建版本</button>
+          <p class="hint">载入版本会替换当前草稿，保存后生效。</p>
+          <p v-if="!snapshots(target).length">尚未创建版本</p>
+          <div v-for="v in snapshots(target)" :key="v.tag" class="row version">
+            {{ v.tag }}<small>{{ activeTags(b.quality.channels,target).includes(v.tag)?'线上版本':wasLive(target,v)?'历史版本':'待发布' }}</small>
+            <button class="link end" @click="restore(v.content)">载入草稿</button>
+          </div>
         </template>
       </div>
     </ElDialog>

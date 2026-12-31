@@ -1,4 +1,6 @@
 import { passwordIssue, passwordResetIssue } from '@/business/memberAccount'
+import { useSpaces } from '@/development/spaces/store'
+import { ElMessage } from 'element-plus'
 import type { GroupDecision } from '@/business/groupGrants'
 import { memberGrantPolicy, type ResourceGrant } from '@/business/resourceGovernance'
 import { connectionTargetIssue, hasMcpGrant, mcpCheckState, mcpConnectionChanged, mcpImportConnectionState, mcpImportCredential, mcpImportIssue,
@@ -90,7 +92,7 @@ function versionsOf(target: Target) {
 }
 
 function currentVersion(target: Target) {
-  if (target.kind === 'workbench') return undefined
+  if (target.kind === 'workbench') return target.item.activeVersion
   return activeCapabilityVersion(target.item, target.kind === 'employee' && target.item.status === 'draft')
 }
 
@@ -244,6 +246,12 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return platform.users.filter(member => memberRoles(member.id).some(role => role.id === id))
   }
 
+  function needsSpaceTransfer(ids:string[]){
+    const teams=useSpaces().catalog.filter(s=>!s.personal&&s.members.some(m=>m.role==='空间所有者'&&ids.includes(m.id)))
+    if(!teams.length)return false
+    ElMessage.warning('请先移交团队空间所有权 · '+teams.map(s=>s.name).join('、'))
+    return true
+  }
   function canEditRole(role: OrganizationRole) {
     if (!canManageRoles.value || role.builtin) return false
     if (role.kind === 'business') return isAdmin.value
@@ -306,6 +314,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
         ? [...new Set(draft.managementPermissions)] : undefined,
       capabilityIds: draft.kind === 'business' ? [...new Set(draft.capabilityIds)] : [] }
     if (current) {
+      if(hasDevelopmentMenu(current)&&!developmentAccess&&needsSpaceTransfer(roleMembers(current.id).map(m=>m.id)))return false
       const before = current.name + ' · ' + (current.description || '无描述')
       const previous = configuredMenus(current, menuGroups.value)
       // Management presets cannot change while assigned to members.
@@ -351,6 +360,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
         || menuIds.value.some(menu => !transfer.menuIds.includes(menu))
         || members.some(member => member.id === platform.currentUser.id || !transfer.memberIds.includes(member.id))) return false
 
+      if(!hasDevelopmentMenu(target)&&needsSpaceTransfer(members.map(m=>m.id)))return false
       // Validate the entire handover before changing any user. Portal and historical resource grants stay intact.
       for (const member of members) {
         member.role = target.systemRole
@@ -538,7 +548,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function canConfigureCapability(id: string) {
     const target = findTarget(id)
-    if (!target) return false
+    if (!target || target.item.studio) return false
     if (target.kind === 'assistant' || (target.kind === 'resource' && ['技能', '模型', '知识'].includes(target.item.type))) {
       return platform.canEditResourceConfiguration(id)
     }
@@ -904,7 +914,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function setCapabilityVersion(id: string, version: string) {
     const target = findTarget(id)
-    if (!isAdmin.value || !target || target.kind === 'workbench' || !versionsOf(target).includes(version)) return false
+    if (!isAdmin.value || !target || target.item.studio || target.kind === 'workbench' || !versionsOf(target).includes(version)) return false
     const previous = currentVersion(target)
     if (version !== previous) {
       captureBaseline(target)
@@ -1267,6 +1277,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const role = previousRole?.id === fields.roleId ? previousRole : selectableUserRoles.value.find(item => item.id === fields.roleId)
     if (!profile || !department || !role?.systemRole || !previousRole) return false
     const roleChanged = role.id !== previousRole.id
+    if(roleChanged&&!hasDevelopmentMenu(role)&&needsSpaceTransfer([id]))return false
     if (roleChanged && (!canEditMemberRole(member) || !role.enabled)) return false
     const desired = fields.groupIds && new Set(fields.groupIds)
     if (desired?.size && [...desired].some(key => !userGroups.value.some(group => group.id === key))) return false
@@ -1296,6 +1307,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function setMemberEnabled(id: string, enabled: boolean) {
     const member = platform.users.find(user => user.id === id)
     if (!member || !canManageMember(member) || id === platform.currentUser.id || enabled === (member.status !== 'disabled')) return false
+    if(!enabled&&needsSpaceTransfer([id]))return false
     if (!enabled) clearDepartmentLeader(member)
     member.status = enabled ? 'active' : 'disabled'
     record(enabled ? '启用账号' : '停用账号', { id, name: member.name, type: 'member' },
@@ -1349,7 +1361,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function deleteMember(id: string, confirmedName: string) {
     const index = platform.users.findIndex(user => user.id === id)
     const member = platform.users[index]
-    if (!member || !confirmedName || confirmedName !== member.name || !canDeleteMember(member)) return false
+    if (!member || !confirmedName || confirmedName !== member.name || !canDeleteMember(member) || needsSpaceTransfer([id])) return false
     clearDepartmentLeader(member)
     removeMemberAccess(id)
     platform.users.splice(index, 1)
@@ -1585,7 +1597,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
     setCapabilityConnection, saveConnection, saveConnectionRecord, importMcpConnection, updateMcpConnection, testConnection, setConnectionEnabled, createMember, updateMember,
     recordSpace(name:string,id:string,action:string,before:string,after:string){
-      if(isAdmin.value)record(action,{id,name,type:'space'},before,after)
+      if(platform.currentUser.status!=='disabled')record(action,{id,name,type:'space'},before,after)
     },
     departments, departmentPath, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
     saveDepartment, departmentNameConflict, departmentDeletionIssue, deleteDepartment, setMemberEnabled, canDeleteMember, deleteMember, resetMemberPassword,

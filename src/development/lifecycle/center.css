@@ -1,3 +1,4 @@
+.lc-live { flex:none; font-size:12px; color:var(--muted); white-space:nowrap }
 .lc-center { height:100%; overflow:auto }
 .lc-center .page-tab:first-child { margin-left:-8px }
 .lc-center .page-tabs { margin-bottom:10px }
@@ -19,6 +20,7 @@
 .lc-center :is(a,button).lc-name:hover,.lc-center .lc-object:hover { color:var(--accent) }
 .lc-actions,.lc-object,.lc-row { display:flex; gap:12px; align-items:center }
 .lc-actions { gap:16px }
+.lc-actions .lc-row { flex-wrap:nowrap; gap:3px }
 .lc-object { gap:9px }
 .lc-link { font-size:13px; color:var(--link,#245bce) }
 .lc-link:hover { text-decoration:underline }

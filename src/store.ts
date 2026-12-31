@@ -1,3 +1,4 @@
+import { useApplicationAccess } from './business/stores/applicationAccess'
 import { useStartup } from './portal/startup'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
@@ -47,7 +48,8 @@ export const useShell = defineStore('shell', () => {
     try { readIds.value = new Set<string>(JSON.parse(sessionStorage.getItem(key) || '[]')) }
     catch { readIds.value = new Set() }
   }, { immediate: true, flush: 'sync' })
-  const notices = computed(() => allowed.value ? entry.notices.map(item => ({
+  const applications=useApplicationAccess()
+  const notices = computed(() => allowed.value ? [...applications.notices(platform),...entry.notices].map(item => ({
     ...item, read: item.read || readIds.value.has(item.id),
   })).sort((a,b) => b.time - a.time) : [])
   const unreadCount = computed(() => notices.value.filter(item => !item.read).length)

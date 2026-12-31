@@ -4,19 +4,17 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { CheckCircle2 } from 'lucide-vue-next'
-import PageHeader from '@/business/components/PageHeader.vue'
+import WorkbenchFrame from './WorkbenchFrame.vue'
 import WorkbenchRecords from '@/business/components/WorkbenchRecords.vue'
 import { usePlatformStore } from '@/business/stores/platform'
 import { ET_DESIGN_WORKBENCH_ID } from '@/business/stores/sample'
 import { etReviewId } from '@/business/stores/scenarioTasks'
 import { useEtDrawingReviewStore } from '@/business/stores/etDrawingReview'
 import { provideWorkbenchAssistant } from '@/business/workbenchAssistant'
-import PanelToggleIcon from '@/components/PanelToggleIcon.vue'
 import { workAgent, type Board } from './catalog'
 import { usePortalDemo } from './demo'
 import { boardSession, cancelPending, usePortal } from './store'
 import Chat from './Chat.vue'
-import './portal.css'
 
 const EtDesignWorkbench = defineAsyncComponent(() => import('@/business/components/EtDesignWorkbench.vue'))
 const props = defineProps<{ board: Board }>()
@@ -27,6 +25,10 @@ const boardId = 'workbench/' + props.board.id
 const demo=usePortalDemo()
 const sample=ref(boardSession(props.board))
 const state=computed(()=>demo.scene?sample.value:portal.sessions[props.board.id])
+watch(()=>state.value.chat.agent,id=>{
+  const decision=platform.applicationDecision(workAgent(id))
+  if(decision && decision!=='use')state.value.chat.agent=portal.defaultId
+},{immediate:true})
 const recordList = ref<HTMLElement>()
 function returnToList() {
   recordList.value?.scrollTo({top:0})
@@ -92,18 +94,14 @@ async function processRecord() {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset" :aria-label="board.name">
-    <EtDesignWorkbench v-if="reviewing" :page-title="etReviewId+' 图纸评审'" review-entry :fallback-label="portal.findAgent(portal.defaultId).name"
+  <section v-if="reviewing" class="page-surface page-with-control-inset" :aria-label="board.name">
+    <EtDesignWorkbench :page-title="etReviewId+' 图纸评审'" review-entry :fallback-label="portal.findAgent(portal.defaultId).name"
       :parent="{label:'图纸列表',to:{path:route.path,query:{view:'list'}}}"/>
-    <div v-else class="workbench" :class="{open}">
-      <PageHeader :title="board.name">
-        <template #actions>
-          <el-button v-if="hasReview" type="primary" @click="demo.choose();$router.push(route.path)">打开 {{ etReviewId }} 评审</el-button>
-          <el-button :aria-expanded="open" @click="open=!open">
-            <PanelToggleIcon side="right" :expanded="open"/>{{ open?'收起':'打开' }} Agent 会话
-          </el-button>
-        </template>
-      </PageHeader>
+  </section>
+  <WorkbenchFrame v-else v-model:open="open" :title="board.name">
+    <template #actions>
+      <el-button v-if="hasReview" type="primary" @click="demo.choose();$router.push(route.path)">打开 {{ etReviewId }} 评审</el-button>
+    </template>
       <div ref="recordList" class="business" tabindex="-1">
         <WorkbenchRecords :key="demo.scene" :directory="boardId" :title="board.noun" :records="records"
           :statuses="[board.initial,board.done]" :selected="row.id" searchable
@@ -125,20 +123,12 @@ async function processRecord() {
           </section>
         </WorkbenchRecords>
       </div>
-      <div v-if="open" class="rail portal-ui"><Chat :session="state" :chat="state.chat" :board="board"/></div>
-    </div>
-  </section>
+    <template #agent><Chat :session="state" :chat="state.chat" :board="board"/></template>
+  </WorkbenchFrame>
 </template>
 
 <style scoped>
-.page-surface:has(> .workbench) { height:100%; min-height:0 }
-.workbench { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr) }
-.workbench.open { grid-template-columns:minmax(0,1fr) clamp(390px,38%,510px) }
-.page-controls { grid-column:1/-1; margin-bottom:10px }
-.page-controls :deep(.el-button > span) { gap:5px }
 .success { display:inline-flex; gap:5px; align-items:center; font-size:13px; color:var(--link) }
-.rail { min-height:0; border-left:1px solid var(--line) }
-.business { min-width:0; overflow:auto; container-type:inline-size }
 small,.detail p { color:var(--muted); font-size:12px; font-weight:400 }
 .detail { margin:24px var(--page-control-inline); padding-top:20px; border-top:1px solid var(--line); font-size:13px }
 .record-title { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0; font-size:16px; font-weight:600 }
@@ -147,9 +137,4 @@ small,.detail p { color:var(--muted); font-size:12px; font-weight:400 }
 .detail textarea:focus { outline:1px solid var(--accent) }
 .actions { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
 .success { color:#118760 }
-@container (max-width:850px) {
-  .workbench.open { grid-template-columns:minmax(0,1fr) }
-  .open .business { display:none }
-  .rail { border:none }
-}
 </style>

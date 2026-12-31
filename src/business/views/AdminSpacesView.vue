@@ -17,6 +17,7 @@ import Members from '@/development/spaces/Members.vue'
 import Usage from '@/development/spaces/Usage.vue'
 import Activity from '@/development/spaces/Activity.vue'
 import Assets from '@/development/spaces/Assets.vue'
+import GroupMembers from '@/development/spaces/GroupMembers.vue'
 import Grants from '@/development/spaces/Grants.vue'
 import SpaceFilter from '@/development/spaces/SpaceFilter.vue'
 import '@/development/spaces/spaces.css'
@@ -48,18 +49,30 @@ const filtered=computed(()=>{
 const paging=useListPaging({directory:'admin-spaces',rows:true,total:()=>filtered.value.length,filters:()=>[query.value,type.value,status.value,order.value]})
 const modal=ref('')
 const target=ref<Space>()
+const transferOthers=ref<string[]>([])
+const otherTeams=computed(()=>{
+  const ownerId=target.value?.members.find(m=>m.role==='空间所有者')?.id
+  return d.catalog.filter(s=>!s.personal&&s.id!==target.value?.id&&s.members.some(m=>m.role==='空间所有者'&&m.id===ownerId))
+})
 const name=ref('')
 const description=ref('')
 const owner=ref('')
+const admins=ref<string[]>([])
+const grants=ref<string[]>([])
+const readOnly=ref(false)
 const members=ref<string[]>([])
 const error=ref('')
 const creation=ref(true)
 const candidates=computed(()=>d.eligible.filter(u=>!target.value?.members.some(m=>m.role==='空间所有者'&&m.id===u.id)))
 function open(title:string,s?:Space){
   target.value=s
+  transferOthers.value=[]
   modal.value=title
   error.value=name.value=description.value=owner.value=''
   members.value=[]
+  admins.value=[]
+  grants.value=[]
+  readOnly.value=false
   creation.value=d.developerCreation
 }
 function submit(){
@@ -69,12 +82,13 @@ function submit(){
     d.setCreation(creation.value)
     ElMessage.success('已保存创建策略')
   }else if(team){
-    if(!d.canManageTeam(team)||!candidates.value.some(u=>u.id===owner.value))return
-    d.add([owner.value],'开发成员',team)
-    d.change(owner.value,'空间所有者',team)
+    if(!candidates.value.some(u=>u.id===owner.value))return
+    const others=otherTeams.value.filter(s=>transferOthers.value.includes(s.id))
+    if(!d.transfer(team,owner.value))return
+    for(const s of others)d.transfer(s,owner.value)
     ElMessage.success('空间所有权已移交给'+d.nameOf(owner.value))
   }else{
-    error.value=d.create(name.value,description.value,{owner:owner.value,members:members.value})
+    error.value=d.create(name.value,description.value,{owner:owner.value,members:members.value,admins:admins.value,grants:grants.value,readOnly:readOnly.value})
     if(error.value)return
     ElMessage.success('已创建团队空间')
     void router.push(detail(d.catalog[0]))
@@ -82,6 +96,11 @@ function submit(){
   modal.value=''
 }
 async function toggle(s:Space){
+  if(s.disabled&&!s.personal&&!d.validOwner(s)){
+    ElMessage.warning('请先指定一名具备开发权限的空间所有者')
+    open('移交所有权',s)
+    return
+  }
   const action=s.disabled?'恢复空间':'停用空间'
   const info=s.disabled?'恢复后，原成员将重新获得对应角色的开发权限。':'停用后，成员将无法进入该空间进行开发、调试或发布。保留空间数据和授权，不影响已上线的应用。'
   if(await ElMessageBox.confirm(info,action+'「'+(s.personal?d.creator(s)+'的':'')+s.name+'」',{confirmButtonText:'确认'+action.slice(0,2),cancelButtonText:'取消',type:'warning'}).catch(()=>false)){
@@ -101,7 +120,7 @@ async function toggle(s:Space){
       <Settings v-else :managed="space">
         <div class="space-ui admin-actions">
           <h2>空间管理</h2>
-          <div v-if="!space.personal&&!space.disabled" class="sp-item">
+          <div v-if="!space.personal" class="sp-item">
             <div class="sp-grow"><strong>移交所有权</strong><small>原所有者将保留空间管理员权限。</small></div>
             <button class="sp-button" @click="open('移交所有权',space)">移交所有权</button>
           </div>
@@ -141,7 +160,7 @@ async function toggle(s:Space){
               <div class="info"><div class="name"><RouterLink :to="detail(s)" :title="s.name">{{ s.name }}</RouterLink></div>
                 <p :title="s.id">{{ s.personal?'个人':'团队' }} · {{ s.id }}</p></div>
             </div></td>
-            <td data-label="所有者">{{ d.creator(s) }}</td>
+            <td data-label="所有者">{{ d.creator(s) }}<small v-if="!s.personal&&!d.validOwner(s)" class="sp-error">需移交</small></td>
             <td data-label="成员"><span v-if="s.personal">1</span><RouterLink v-else :to="detail(s,'members')">{{ s.members.length }}</RouterLink></td>
             <td data-label="应用">{{ summaries.get(s.id)?.apps }}</td>
             <td data-label="资源">{{ summaries.get(s.id)?.resources }}</td>
@@ -158,7 +177,7 @@ async function toggle(s:Space){
       </div>
       <ListPagination :paging="paging"/>
     </template>
-    <el-dialog :model-value="!!modal" :title="modal" class="spaces-dialog" align-center append-to-body destroy-on-close width="min(490px,94vw)" @close="modal=''">
+    <el-dialog :model-value="!!modal" :title="modal" class="spaces-dialog" align-center append-to-body destroy-on-close width="min(540px,94vw)" @close="modal=''">
       <form class="space-ui" @submit.prevent="submit">
         <template v-if="modal==='创建策略'">
           <div class="sp-item"><div class="sp-grow"><strong>允许开发者创建团队空间</strong><small>关闭后，仅企业管理员可在后台创建团队空间。已有空间不受影响。</small></div><el-switch v-model="creation" aria-label="允许开发者创建团队空间"/></div>
@@ -170,16 +189,36 @@ async function toggle(s:Space){
             <label class="sp-field">空间名称<input v-model="name" maxlength="32" placeholder="例如，采购业务团队" @input="error=''"/></label>
             <label class="sp-field">空间简介<textarea v-model="description" maxlength="200" rows="3" placeholder="说明团队负责的应用和资源（选填）"/></label>
           </template>
-          <div class="person">{{ target?'新所有者':'空间所有者' }}
-            <el-select v-model="owner" filterable :aria-label="target?'新所有者':'空间所有者'" placeholder="选择有开发权限的企业成员" @change="members=members.filter(id=>id!==owner);error=''">
+          <div class="person">{{ target?'新所有者':'空间所有者（必选）' }}
+            <el-select v-model="owner" filterable :aria-label="target?'新所有者':'空间所有者'" placeholder="选择有开发权限的企业成员" @change="members=members.filter(id=>id!==owner);admins=admins.filter(id=>id!==owner);error=''">
               <el-option v-for="u in candidates" :key="u.id" :value="u.id" :label="u.name+' · '+u.loginName"/>
             </el-select>
           </div>
-          <div v-if="!target" class="person">初始成员
-            <el-select v-model="members" multiple filterable aria-label="初始成员" placeholder="以开发成员身份加入（选填）">
+          <div v-if="target&&otherTeams.length" class="person">同时移交该所有者的其他空间（选填）
+            <el-select v-model="transferOthers" multiple filterable aria-label="同时移交其他空间" placeholder="仅移交当前空间">
+              <el-option v-for="s in otherTeams" :key="s.id" :value="s.id" :label="s.name"/>
+            </el-select>
+          </div>
+          <template v-if="!target">
+          <p class="sp-note">所有者是首位管理者，可任免其他管理员。管理员可维护空间设置和成员。</p>
+          <div class="person">空间管理员
+            <el-select v-model="admins" multiple filterable collapse-tags aria-label="空间管理员" placeholder="选择其他管理者（选填）" @change="members=members.filter(id=>!admins.includes(id))">
               <el-option v-for="u in candidates.filter(u=>u.id!==owner)" :key="u.id" :value="u.id" :label="u.name+' · '+u.loginName"/>
             </el-select>
           </div>
+          <div class="person">初始成员
+            <el-select v-model="members" multiple filterable aria-label="初始成员" collapse-tags placeholder="选择企业成员（选填）">
+              <el-option v-for="u in candidates.filter(u=>u.id!==owner&&!admins.includes(u.id))"  :key="u.id" :value="u.id" :label="u.name+' · '+u.loginName"/>
+            </el-select>
+          </div>
+          <GroupMembers v-model="members" :exclude="[owner,...admins]"/>
+          <label v-if="members.length" class="sp-flex sp-note"><input type="checkbox" v-model="readOnly"/>初始成员以只读角色加入（默认开发成员）</label>
+          <div class="person">开发授权
+            <el-select v-model="grants" multiple filterable collapse-tags aria-label="开发授权" placeholder="选择应用和资源（选填）">
+              <el-option v-for="item in [...d.enterpriseItems.values()].filter(i=>i.available)" :key="item.id" :value="item.id" :label="item.type+' · '+item.name"/>
+            </el-select>
+          </div>
+          </template>
           <p v-if="error" role="alert" class="sp-error">{{ error }}</p>
         </template>
         <div class="sp-actions"><button type="button" class="sp-button" @click="modal=''">取消</button>
@@ -208,7 +247,11 @@ async function toggle(s:Space){
 .state.paused {color:var(--muted)}
 .state.paused::before {background:currentColor}
 .admin-actions {border-top:1px solid var(--line);padding-top:20px}
-.person {display:grid;gap:7px;margin-block:16px;font-size:13px}
+.person {display:grid;gap:7px;margin-block:12px;font-size:13px}
+form.space-ui .sp-field {margin-block:12px}
+form.space-ui .sp-field:first-child {margin-top:0}
+form.space-ui .sp-actions {margin-top:14px}
+form.space-ui {max-height:calc(100dvh - 142px);overflow:auto;padding:2px}
 .app-search {flex-basis:260px}
 @container(max-width:900px) {
   .space-directory :is(th,td) {padding-inline:5px}

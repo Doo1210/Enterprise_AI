@@ -2,11 +2,13 @@
 import { computed,ref,nextTick,watch } from 'vue'
 import { ElDialog,ElPopover } from 'element-plus'
 import { ArrowUp, ChevronDown, Check, X, FileText, Library, Plus, Paperclip, FolderOpen, ArrowUpRight, Sparkles, LockKeyhole, Search, RefreshCw } from 'lucide-vue-next'
-import { cancelPending,usePortal,type Chat,type Turn,type BoardSession } from './store'
-import { type Board } from './catalog'
+import { cancelPending,usePortal,type Chat,type Turn,type BoardSession,type Capability } from './store'
+import { type Board,type Agent } from './catalog'
 import Tile from './Tile.vue'
 
-const props=defineProps<{chat:Chat;board:Board;session:BoardSession}>()
+const props=defineProps<{chat:Chat;board:Board;session:BoardSession
+  runtime?:{ agents:Agent[]; capabilities:Capability[]; description:string; submit:()=>void }
+}>()
 const b=usePortal()
 const editor=ref<HTMLTextAreaElement>()
 const upload=ref<HTMLInputElement>()
@@ -16,13 +18,17 @@ const resources=ref(false)
 const attach=ref(false)
 const files=ref(false)
 const query=ref('')
-const agent=computed(()=>b.findAgent(props.chat.agent))
+const agents=computed(()=>props.runtime?.agents??b.allAgents)
+function findAgent(id:string){
+  return props.runtime?props.runtime.agents.find(a=>a.id===id)??props.runtime.agents[0]:b.findAgent(id)
+}
+const agent=computed(()=>findAgent(props.chat.agent))
 const row=computed(()=>b.current(props.board,props.session))
-const options=computed(()=>b.available(props.chat,props.board,props.session))
+const options=computed(()=>props.runtime?.capabilities??b.available(props.chat,props.board,props.session))
 const enabled=computed(()=>options.value.filter(i=>!i.reason))
 const selection=computed(()=>enabled.value.find(i=>i.id===props.chat.selected))
 const groups=computed(()=>['当前工作台','Agent 自带','资源中心','本次会话'].map(source=>({source,items:options.value.filter(i=>i.source===source)})).filter(g=>g.items.length))
-const filtered=computed(()=>b.allAgents.filter(a=>a.name.toLowerCase().includes(query.value.toLowerCase())))
+const filtered=computed(()=>agents.value.filter(a=>a.name.toLowerCase().includes(query.value.toLowerCase())))
 function focus(){nextTick(()=>editor.value?.focus())}
 function setAgent(id:string) {
   if(props.chat.agent!==id)cancelPending(props.chat)
@@ -46,7 +52,8 @@ function localFiles(){
   if(upload.value)upload.value.value=''
 }
 function submit(){
-  b.send(props.chat, props.board,props.session)
+  if(props.runtime)props.runtime.submit()
+  else b.send(props.chat, props.board,props.session)
   focus()
 }
 function confirm(turn:Turn){
@@ -72,7 +79,7 @@ watch(selection,selected=>{if(!selected)props.chat.selected=''})
   <section class="conversation embedded">
     <header v-if="row" class="context">
       <div class="line"><Tile :item="board" :size="27"/><b class="ellipsis">{{ row.id }} · {{ row.name }}</b></div>
-      <p class="quiet">已接入{{ board.name }}的 2 个工具及当前{{ board.noun }}上下文</p>
+      <p class="quiet">已接入{{ board.name }}的 {{ options.filter(x=>x.source==='当前工作台').length }} 个工具及当前{{ board.noun }}上下文</p>
       <div v-if="chat.turns.length" class="line context-tools">
         <button class="p-link" @click="boardAction('read')">{{ board.read }}</button>
         <span v-if="row.done" class="pill ok">{{ board.done }}</span>
@@ -83,13 +90,13 @@ watch(selection,selected=>{if(!selected)props.chat.selected=''})
       <section v-if="!chat.turns.length" class="board-start">
         <Tile :item="agent" :size="35"/>
         <h3>{{ agent.name }}</h3>
-        <p>我可以帮你查看当前{{ board.noun }}，也可以在你确认后更新记录。</p>
+        <p>{{ runtime?.description || '我可以帮你查看当前'+board.noun+'，也可以在你确认后更新记录。' }}</p>
         <button class="p-btn" @click="boardAction('read')">{{ board.read }}<ArrowUpRight :size="14"/></button>
         <button v-if="!row?.done" class="p-btn" @click="boardAction('write')">{{ board.write }}<ArrowUpRight :size="14"/></button>
       </section>
       <div v-for="(turn,i) in chat.turns" :key="i" class="turn">
         <div class="bubble"><small v-if="turn.context">{{ turn.context }}</small>{{ turn.prompt }}</div>
-        <b class="line"><Tile :item="b.findAgent(turn.agent)" :size="28"/>{{ b.findAgent(turn.agent).name }} <small>模拟回复</small></b>
+        <b class="line"><Tile :item="findAgent(turn.agent)" :size="28"/>{{ findAgent(turn.agent).name }} <small>模拟回复</small></b>
         <p>{{ turn.reply }}</p>
         <div v-if="turn.action" class="line action">
           <template v-if="turn.action.state==='待确认'">
@@ -115,7 +122,7 @@ watch(selection,selected=>{if(!selected)props.chat.selected=''})
             <template #reference><button type="button" class="p-icon add" title="添加附件" aria-label="添加附件"><Plus :size="18"/></button></template>
             <div class="portal-popup">
               <button class="line pop-action" @click="attach=false;upload?.click()"><Paperclip :size="16"/>本地文件</button>
-              <button class="line pop-action" @click="pickFile()"><FolderOpen :size="16"/>引用工作空间文件</button>
+              <button v-if="!runtime" class="line pop-action" @click="pickFile()"><FolderOpen :size="16"/>引用工作空间文件</button>
             </div>
           </ElPopover>
           <ElPopover v-model:visible="picking" trigger="click" width="min(370px,94vw)" placement="top-start" :show-arrow="false" @show="query=''">

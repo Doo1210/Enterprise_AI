@@ -43,19 +43,20 @@ async function checkCardLayout(){
     const lines=desc.getBoundingClientRect().height/parseFloat(getComputedStyle(desc).lineHeight)
     const title=position('.card-name')
     const badge=card.querySelector('.app-type')?.getBoundingClientRect()
-    if(badge && (badge.left<title.right || badge.right>position('.launch .action').left || badge.bottom>position('.card-description').top)){
+    const control=position('.launch .action, .launch .apply')
+    if(badge && (badge.left<title.right || badge.right>control.left || badge.bottom>position('.card-description').top)){
       throw new Error('Application label overlaps adjacent content')
     }
     const description=position('.card-description')
     const centerOffset=rect=>rect.top+rect.height/2-(box.top+box.height/2)
-    const action=position('.launch .action svg')
+    const action=card.querySelector('.launch .action svg')?.getBoundingClientRect() ?? control
+    if(action!==control && action.width!==28)throw new Error('Unexpected action icon size')
     return [box.width,box.height,centerOffset(position('.card-icon')),centerOffset(action),
-      description.left-title.left,description.top-title.bottom,box.right-action.right,action.width,lines]
+      description.left-title.left,description.top-title.bottom,box.right-control.right,lines]
   }))
   assert(geometry.length>1)
   const first=geometry[0]
   assert.equal(first.at(-1),1)
-  assert.equal(first.at(-2),28)
   assert(first[1]<80)
   assert(first[5]>0)
   for(const offset of first.slice(2,5))assert(Math.abs(offset)<0.5,JSON.stringify(first))
@@ -77,11 +78,15 @@ try{
   assert.equal(await items.locator('.app-type').count(),await items.count())
   assert.equal(await article('采购智能体').locator('.app-type').textContent(),'智能体')
   assert.equal(await article('采购管理').locator('.app-type').textContent(),'工作台')
-  assert.equal(await article('AI Coding 工作台').locator('.app-type').textContent(),'工作台')
+  assert.equal(await article('生产排程工作台').locator('.app-type').textContent(),'工作台')
   assert.equal(await items.locator('.launch [title="开始对话"] svg.lucide-message-circle-more-icon').count(),
-    await items.locator('.app-type').filter({hasText:'智能体'}).count())
+    await items.filter({hasNot:page.locator('.apply')}).locator('.app-type').filter({hasText:'智能体'}).count())
   assert.deepEqual(await groupTitles(),['企业专属','平台内置'])
-  assert.deepEqual(await groupNames('平台内置'),['智能助理','工程设计','文档助手','采购管理','数据分析助手'])
+  assert.deepEqual(await groupNames('平台内置'),['智能助理','工程设计','文档助手','采购管理','数据分析助手','报表中心','会议纪要助手','资产盘点'])
+  for(const name of ['成本分析助手','会议纪要助手','报表中心','资产盘点','生产排程工作台']){
+    await article(name).getByText('申请使用',{exact:true}).waitFor()
+    assert.equal(await sidebar.getByText(name,{exact:true}).count(),0)
+  }
   assert((await groupNames('企业专属')).includes('采购智能体'))
   assert((await groupNames('企业专属')).includes('报告助理'))
   const agentLayout=await checkCardLayout()
@@ -95,6 +100,7 @@ try{
   assert.equal(await button('收起企业专属应用').getAttribute('aria-expanded'),'true')
   assert((await groupNames('企业专属')).length>9)
   await article('招投标合规审查助理').waitFor()
+  assert.equal(await article('AI Coding 工作台').locator('.app-type').textContent(),'工作台')
   await checkTogglePosition()
   await shot('expanded')
   await button('收起企业专属应用').click()
@@ -148,16 +154,21 @@ try{
   await search.fill('平台内置')
   await article('采购智能体').waitFor({state:'detached'})
   assert.deepEqual(await groupTitles(),['平台内置'])
-  assert.equal(await items.count(),3)
+  assert.equal(await items.count(),4)
   await search.fill('不存在的应用名称')
   await button('清空筛选').click()
   await selectType('工作台')
   await article('工艺编制工作台').waitFor()
   assert.deepEqual(await groupTitles(),['企业专属','平台内置'])
-  assert.deepEqual(await groupNames('平台内置'),['工程设计','采购管理'])
+  assert.deepEqual(await groupNames('平台内置'),['工程设计','采购管理','报表中心','资产盘点'])
   assert((await groupNames('企业专属')).includes('工艺编制工作台'))
   assert.equal((await groupNames('企业专属')).length,9)
-  assert.equal(await page.locator('.app-group .group-toggle').count(),0)
+  await button('展开更多企业专属应用').waitFor()
+  for(const name of ['生产排程工作台','质量追溯工作台','设备维保工作台']){
+    assert((await groupNames('企业专属')).includes(name))
+    await article(name).getByText('申请使用',{exact:true}).waitFor()
+    assert.equal(await link(name).count(),0)
+  }
   const boardLayout=await checkCardLayout()
   assert.deepEqual(boardLayout.slice(1),agentLayout.slice(1))
   await shot('boards')
@@ -203,6 +214,31 @@ try{
   assert(await report.evaluate(el=>el.classList.contains('selected')))
   await link('应用探索').click()
   await article('智能助理').waitFor()
+  // Removed shortcuts return on successful launch, including an empty board group.
+  for(const type of ['智能体','工作台']){
+    await sidebar.locator('.group-heading').filter({hasText:type}).hover()
+    await button(type+'设置').click()
+    if(type==='智能体')await button('移除采购智能体',settings).click()
+    else {
+      const remove=settings.getByRole('button',{name:/^移除/})
+      while(await remove.count())await remove.first().click()
+    }
+    await button('保存',settings).click()
+    await settings.waitFor({state:'hidden'})
+  }
+  assert.equal(await button('与采购智能体会话',sidebar).count(),0)
+  assert.equal(await link('采购管理').count(),0)
+  assert.equal(await items.getByRole('button',{name:/添加/}).count(),0)
+  for(let n=0;n<2;n++){
+    await article('采购智能体').locator('[title="开始对话"]').click()
+    await sidebar.locator('.selected[aria-label="与采购智能体会话"]').waitFor()
+    assert.equal(await button('与采购智能体会话',sidebar).count(),1)
+    await link('应用探索').click()
+  }
+  await article('采购管理').locator('.launch').click()
+  await sidebar.locator('.selected[aria-label="采购管理"]').waitFor()
+  await link('应用探索').click()
+  await article('智能助理').waitFor()
   for(const width of [1024,810,390,320]){
     await page.setViewportSize({width,height:800})
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
@@ -212,7 +248,7 @@ try{
       cards=>new Set(cards.map(card=>card.getBoundingClientRect().top)).size)
     assert.equal(rows,3)
     assert.equal(await button('展开更多企业专属应用').count(),1)
-    assert.equal(await button('展开更多平台内置应用').count(),width<=390?1:0)
+    assert.equal(await button('展开更多平台内置应用').count(),1)
     const mobileLayout=await checkCardLayout()
     assert.equal(mobileLayout[1],agentLayout[1])
     await checkTogglePosition()

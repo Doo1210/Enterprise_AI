@@ -79,7 +79,7 @@ export function clearResult(session: PreviewSession) {
   session.query = ''
 }
 
-export function runComparison(session: PreviewSession) {
+export function runComparison(session: PreviewSession, revealError = true) {
   clearResult(session)
   const { base, target } = session
   const input = { base: files[base].name, target: files[target].name }
@@ -95,7 +95,7 @@ export function runComparison(session: PreviewSession) {
     log(session, '异常', session.error, 'validate.ts:17', { error: 'MISSING_PART_CODE', file: files[missing].name, stack: ['validate.ts:17', 'tools.ts:41'] })
     if (session.debugging) {
       session.tab = '异常'
-      session.panel = 'open'
+      if (revealError) session.panel = 'open'
     }
     return
   }

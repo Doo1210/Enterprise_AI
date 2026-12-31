@@ -33,8 +33,21 @@ export type Version = {
   tag:string; content:string; time:string; at?:number; author?:string; note?:string
   dependencies?:{id:string; name:string; tag:string}[]
 }
+export type ReleaseSettings = {
+  name:string; description:string; icon:string; category:string
+  scope:'全企业'|'指定部门'|'指定成员'|'企业共享'; recipients:string[]
+}
+export type ReleaseRecord = {
+  targets?:import('../lifecycle/channels').Target[]
+  settings?:ReleaseSettings; requestId?:string; reviewer?:string; reviewNote?:string
+  tag:string; at:number; actor:string; note:string; channels:string[]
+  action:'首次发布'|'发布'|'重新发布'|'回滚发布'|'修改范围'|'下架'; previous?:string; error?:string
+}
 export type Resource = {
   id:string; kind:Kind; config:Config; saved:string; versions:Version[]
+  // versions[0] 为最近一次发布的版本，各渠道独立锁定版本。
+  candidates?:Version[]
+  releases?:ReleaseRecord[]
   lastOpened?:number
   builds?:Build[]
   sample?:string

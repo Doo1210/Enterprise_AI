@@ -77,7 +77,7 @@ function chooseAccount(id: string) {
 }
 
 // 退出后，浏览器后退不能重新打开上一个账号的页面。
-onBeforeRouteLeave(to => submitting.value && to.fullPath === router.resolve(shell.home).fullPath)
+onBeforeRouteLeave(to => to.name === 'studio-experience' || (submitting.value && to.fullPath === router.resolve(shell.home).fullPath))
 
 async function login() {
   if (submitting.value) return

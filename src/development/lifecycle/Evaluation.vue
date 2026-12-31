@@ -7,6 +7,7 @@ import { useBuilder } from '../smart/store'
 import { kinds, uid } from '../smart/objects'
 import { dateLabel } from '../spaces/store'
 import { evaluate, objectLink, rate, rules, status, type Dataset, type Judge, type Task } from './quality'
+import { snapshots } from './versions'
 import Center from './Center.vue'
 import Report from './Report.vue'
 import ObjectIcon from '../smart/ObjectIcon.vue'
@@ -53,7 +54,7 @@ function retry(task:Task){
   start(task.object,task.setId,task.judge.id)
   name.value=(task.name.replace(/( · 复评)+$/,'').slice(0,45)+' · 复评')
   threshold.value=task.threshold
-  scope.value=task.compare?'对比评测':task.version==='草稿'?'草稿':'线上版本'
+  scope.value=task.compare?'对比评测':task.version
 }
 function resetList(next:string){
   tab.value=next
@@ -64,10 +65,18 @@ function changeTarget(){
   const linked=q.value.datasets.find(d=>d.object===object.value)
   if(linked)setId.value=linked.id
 }
+if(route.query.start&&b.directory.edit&&b.find(preferred())){
+  start()
+  const v=target.value&&snapshots(target.value).find(v=>v.tag===route.query.version)
+  if(v)scope.value=v.tag
+  name.value=nameOf(object.value)+' · '+scope.value+'评测'
+}
 function runTask(){
   const o=target.value,d=dataset.value,j=judge.value
   if(!o||!d||!j||!b.directory.edit||!name.value.trim())return
-  const task=evaluate(b.w.objects,o,d,j,name.value.trim(),actor.value,scope.value,threshold.value,b.grantIssue)
+  const selected=snapshots(o).find(v=>v.tag===scope.value)
+  if(!selected&&!scopeOptions.includes(scope.value))return
+  const task=evaluate(b.w.objects,selected?{...o,versions:[selected]}:o,d,j,name.value.trim(),actor.value,selected?'线上版本':scope.value,threshold.value,b.grantIssue)
   q.value.tasks.unshift(task)
   b.directory.log('开发','执行评测',o.config.name,task.name)
   b.directory.meter(o.config.name,o.config.model,0,true)
@@ -120,11 +129,11 @@ const ruleText:Record<Judge['rule'],string>={
       <template v-if="tab==='评测任务'">
         <tr v-for="t in slice(tasks)" :key="t.id">
           <td><button class="lc-name" :title="t.name" @click="current=t">{{ t.name }}</button><small :title="t.dataset">{{ t.dataset }} · {{ t.rows.length }} 条</small></td>
-          <td><RouterLink v-if="b.find(t.object)" class="lc-object" :to="objectLink(b.find(t.object)!)"><ObjectIcon :kind="b.find(t.object)!.kind"/><span class="lc-clip">{{ nameOf(t.object) }}</span></RouterLink></td>
+          <td><RouterLink v-if="b.find(t.object)" class="lc-object" :to="objectLink(b.find(t.object)!)"><ObjectIcon :kind="b.find(t.object)!.kind"/><span class="lc-clip">{{ nameOf(t.object) }}</span></RouterLink><span v-else class="lc-note">对象已删除</span></td>
           <td><template v-if="rate(t.rows)!==undefined"><span class="lc-meter" :class="status(t)==='已达标'?'lc-good':'lc-warn'"><i :style="{width:rate(t.rows)+'%'}"/></span>{{ rate(t.rows) }}%</template><span v-else>—</span></td>
           <td><span class="lc-state" :class="status(t)==='已达标'?'lc-good':status(t)==='未达标'?'lc-warn':''">{{ status(t) }}</span></td>
           <td>{{ dateLabel(t.at,true) }}<small>{{ t.actor }}</small></td>
-          <td><div class="lc-actions"><button class="lc-link" @click="current=t">查看报告</button><button class="lc-link" @click="retry(t)">复评</button></div></td>
+          <td><div class="lc-actions"><button class="lc-link" @click="current=t">查看报告</button><button v-if="b.find(t.object)" class="lc-link" @click="retry(t)">复评</button></div></td>
         </tr>
       </template>
       <template v-else-if="tab==='评测集'">
@@ -151,7 +160,7 @@ const ruleText:Record<Judge['rule'],string>={
           <label class="lc-field">评测对象
             <select v-model="object" @change="changeTarget"><option v-for="o in b.w.objects" :key="o.id" :value="o.id">{{ o.config.name }} · {{ kinds[o.kind].title }}</option></select>
           </label>
-          <label class="lc-field">运行范围<select v-model="scope"><option v-for="s in scopeOptions" :key="s" :value="s" :disabled="s!=='草稿'&&!target?.versions.length">{{ s==='对比评测'?'草稿与线上版对比':s }}</option></select></label>
+          <label class="lc-field">运行范围<select v-model="scope"><option v-for="s in scopeOptions" :key="s" :value="s" :disabled="s!=='草稿'&&!target?.versions.length">{{ s==='对比评测'?'草稿与线上版对比':s }}</option><option v-for="v in target?snapshots(target):[]" :key="v.tag">{{ v.tag }}</option></select></label>
         </div>
         <RouterLink v-else class="lc-link" to="/applications">当前空间暂无对象，前往应用开发</RouterLink>
         <label v-if="dataset" class="lc-field">评测集<select v-model="setId"><option v-for="d in q.datasets" :key="d.id" :value="d.id">{{ d.name }} v{{ d.version }} · {{ d.samples.length }} 条</option></select></label>

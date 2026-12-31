@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { liveLabel } from '../lifecycle/channels'
 import DetailBreadcrumbs from '@/business/components/DetailBreadcrumbs.vue'
 import PanelToggleIcon from '@/components/PanelToggleIcon.vue'
 import NewConversationIcon from '@/components/NewConversationIcon.vue'
@@ -46,7 +47,9 @@ import type { RouteLocationRaw } from 'vue-router'
 import type { Resource } from '../smart/objects'
 import { useBuilder } from '../smart/store'
 import { bindExtension } from '../extensions/editor'
+import { useAppDebug } from '../debug/store'
 import { bindWorkbench, useApplicationSidebar } from '../smart/workbenchProject'
+import DetailActions from '../lifecycle/DetailActions.vue'
 import WorkbenchOptions from '../smart/WorkbenchOptions.vue'
 
 const props=defineProps<{extension?:Resource;workbench?:Resource;home?:RouteLocationRaw}>()
@@ -59,6 +62,7 @@ const appPanel=ref('')
 const store = useDevelopmentStore()
 const studio = store.current
 const preferences = ref(false)
+const debugApps=useAppDebug()
 const debugVisible = ref(false)
 const delivery = ref<InstanceType<typeof StudioDelivery>>()
 const router = useRouter()
@@ -83,7 +87,7 @@ function scrollTabs(e: WheelEvent) {
   el.scrollLeft += e.deltaY
 }
 const tabs = {
-  versions: { label: '版本管理', icon: Tags },
+  versions: { label: props.workbench?'构建包':'版本管理', icon: Tags },
   diff: { label: '代码差异', icon: GitCompareArrows },
 }
 const compact = computed(() => agent.value && !settings.title)
@@ -110,7 +114,7 @@ const unsaved = computed(() => Object.keys(project.source).filter(dirty))
 const thread = computed(() => project.threads[project.currentThread])
 const pending = computed(() => threadPending(thread.value))
 const diff = computed(() => review.value ? codingDiff(review.value.before, review.value.after) : [])
-const running = computed(() => project.running && project.debug.debugging)
+const running = computed(() => app ? !!debugApps.find(app.id)||project.debugger.paused : project.running && project.debug.debugging)
 
 watch([pane, active, () => show.value.editor, agent], () => {
   fileTabs.value?.querySelector('.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -301,7 +305,6 @@ async function run(entry?: PluginType) {
     } else if (choice !== 'cancel') return
   }
   if (!build(entry)) return
-  if (app) builder.recordDebug(app)
   if(props.extension)builder.recordDebug(props.extension)
   launch()
 }
@@ -335,13 +338,23 @@ function launch(release?: StudioRelease) {
     ElMessage.info('已命中模拟断点，可单步执行或继续运行')
     return
   }
-  debugVisible.value = true
+  if(app&&!release)debugApps.launch(app)
+  else debugVisible.value=true
+}
+function showDebug(){
+  if(!app||project.debugRelease){debugVisible.value=true;return}
+  const current=debugApps.find(app.id)
+  if(current)debugApps.open(current)
+  else debugApps.launch(app)
 }
 function stopDebug() {
+  const run=app&&debugApps.find(app.id)
+  if(run)return debugApps.stop(run)
   stopRuntime(project)
   ElMessage.success('已停止调试')
 }
 function reloadDebug() {
+  if(app)return debugApps.launch(app)
   if (project.debuggingBom) startDebug(project.debug, true)
   else record(project,'控制台','已重新加载 ' + project.debug.plugin + ' ' + project.debug.version)
   debugVisible.value = true
@@ -392,6 +405,7 @@ function runTests() {
           </el-dropdown>
         </template>
       </DetailBreadcrumbs>
+      <span v-if="workbench&&liveLabel(builder.quality.channels,workbench)" class="lc-live">{{liveLabel(builder.quality.channels,workbench)}}</span>
       <div class="bar-actions">
         <div class="project-actions" role="group" aria-label="应用操作">
           <template v-if="workbench">
@@ -413,7 +427,7 @@ function runTests() {
                 <el-dropdown-item :icon="Hammer" @click="build()">仅构建</el-dropdown-item>
                 <el-dropdown-item :icon="FlaskConical" @click="runTests">运行单元测试</el-dropdown-item>
                 <template v-if="running">
-                  <el-dropdown-item divided :icon="Play" @click="debugVisible = true">返回调试</el-dropdown-item>
+                  <el-dropdown-item divided :icon="Play" @click="showDebug">返回调试</el-dropdown-item>
                   <el-dropdown-item :icon="RefreshCw" @click="reloadDebug">重新加载</el-dropdown-item>
                   <el-dropdown-item :icon="Square" @click="stopDebug">停止调试</el-dropdown-item>
                 </template>
@@ -421,10 +435,11 @@ function runTests() {
             </el-dropdown>
           </div>
           <button v-if="running" class="icon-button stop-run" aria-label="停止调试" title="停止调试" @click="stopDebug"><Square :size="13" fill="currentColor" /></button>
-          <button class="version-action" aria-label="版本管理" title="版本管理"
+          <button class="version-action" :aria-label="tabs.versions.label" :title="tabs.versions.label"
             :aria-current="show.editor && pane === 'versions' ? 'page' : undefined" @click="view('versions')">
-            <Tags :size="15" /><span>版本管理</span>
+            <Tags :size="15" /><span>{{ tabs.versions.label }}</span>
           </button>
+          <DetailActions v-if="workbench" :item="workbench"/>
         </div>
         <span class="separator" aria-hidden="true" />
         <el-popover ref="layoutMenu" trigger="click" placement="bottom-end" :width="266" :show-arrow="false" popper-class="studio-layout-menu">
@@ -486,7 +501,7 @@ function runTests() {
         <StudioTools v-else rail :project="project" :changes="changed" @choose="showFiles" />
       </nav>
       <StudioFiles v-show="show.files" id="studio-files" :narrow="narrow" :project="project" :changes="changed"
-        @tool="showFiles" @run="run" @stop="stopDebug" @workspace="debugVisible = true" @attach="attachFile" @open="open" @diff="showDiff" @close="toggleFiles" />
+        @tool="showFiles" @run="run" @stop="stopDebug" @workspace="showDebug" @attach="attachFile" @open="open" @diff="showDiff" @close="toggleFiles" />
       <StudioDivider v-if="!narrow && show.files" label="调整应用文件宽度" @resize="resize('files', $event)" />
       <section v-show="show.editor" class="stage">
         <div class="file-header">
@@ -535,10 +550,10 @@ function runTests() {
         <div v-else-if="pane === 'code'" class="studio-empty">
           <CodeXml :size="42" :stroke-width="1.4" />
           <button @click="searchFiles"><Search :size="15" />搜索应用文件</button>
-          <button @click="view('versions')"><Tags :size="15" />版本管理</button>
+          <button @click="view('versions')"><Tags :size="15" />{{ tabs.versions.label }}</button>
           <button @click="toggleDock"><PanelToggleIcon side="bottom" :expanded="show.editor && !!project.dock" :size="15" />{{ project.dock ? '关闭' : '显示' }}终端</button>
         </div>
-        <StudioVersions v-if="pane === 'versions'" :project="project" @create="delivery?.open('create')" @run="launch" />
+        <StudioVersions :title="tabs.versions.label" v-if="pane === 'versions'" :project="project" @create="delivery?.open('create')" @run="launch" />
         <StudioDiff v-if="pane === 'diff' && !review" :project="project" @open="open" />
         <div v-if="pane === 'diff' && review" class="diff-area">
           <div class="diff-heading">

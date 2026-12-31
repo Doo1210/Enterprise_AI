@@ -5,7 +5,7 @@ import { memberToolCardInfo, memberToolGroups, type CatalogTool } from '@/busine
 import ToolCatalogCard from './ToolCatalogCard.vue'
 import PluginDebugBadge from './PluginDebugBadge.vue'
 
-const props = defineProps<{ tools: CatalogTool[] }>()
+const props = defineProps<{ tools: CatalogTool[]; hideBuiltinTag?: boolean }>()
 const management = useResourceManagementStore()
 const headingId = useId()
 const groups = computed(() => memberToolGroups(props.tools))
@@ -16,7 +16,7 @@ const groups = computed(() => memberToolGroups(props.tools))
     <section v-for="(group, index) in groups" :key="group.key" :aria-labelledby="headingId + index">
       <h2 :id="headingId + index" class="tool-catalog-heading">
         {{ group.title }}<small>{{ group.items.length }} 项</small>
-        <el-tag v-if="group.source === 'builtin'" size="small" round disable-transitions>内置</el-tag>
+        <el-tag v-if="group.source === 'builtin' && !hideBuiltinTag" size="small" round disable-transitions>内置</el-tag>
         <small v-else-if="group.extension?.status">{{ group.extension.status }}</small>
         <small v-else-if="group.extension?.entryEnabled === false">个人入口已关闭</small>
       </h2>

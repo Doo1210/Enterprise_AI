@@ -1,7 +1,7 @@
 import { sample } from './notifications'
 import {
-  Boxes, ChartNoAxesCombined, ClipboardList, FolderArchive, LayoutDashboard,
-  Logs, MonitorCog, Settings, ShieldCheck, UsersRound, LayoutGrid, Layers3,
+  Boxes, ChartNoAxesCombined, ClipboardList, FolderArchive, LayoutDashboard, Puzzle,
+  Logs, MonitorCog, Settings, ShieldCheck, UsersRound, Users, LayoutGrid, Layers3,
 } from 'lucide-vue-next'
 import { link, type Group, type Item, type AdminPage } from './navigation'
 import { mountPlatform } from './main'
@@ -39,10 +39,12 @@ function navigation(): Group[] {
         ...page('mcp','MCP'), ...page('connectors','连接器'),
         ...directoryPages.filter(p => p !== workflow),
       ]),
-      ...module('资源包管理',FolderArchive,[...page('plugins','运行包'), ...page('business-assets','导入记录')]),
+      ...module('插件管理',Puzzle,page('plugins','插件管理')),
+      ...module('资源包管理',FolderArchive,page('business-assets','资源包管理')),
     ] },
     { title: '组织与权限', items: [
-      ...module('组织架构',UsersRound,[...page('members','用户管理'), ...page('departments','部门管理'), ...page('groups','用户分组')]),
+      ...module('组织架构',UsersRound,[...page('members','用户管理'), ...page('departments','部门管理')]),
+      ...module('用户分组',Users,page('groups','用户分组')),
       ...module('角色与权限',ShieldCheck,page('roles','角色与权限')),
       ...module('开发空间',Boxes,page('spaces','开发空间')),
     ] },

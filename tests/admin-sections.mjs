@@ -11,10 +11,10 @@ const nav=page.locator('#sidebar .nav-scroll')
 const tabs=page.locator('main .admin-page-tabs')
 const shot=async name=>{if(process.env.QA_DIR)await page.screenshot({path:process.env.QA_DIR+'/section-'+name+'.png',animations:'disabled'})}
 const link=(area,name)=>area.getByRole('link',{name,exact:true})
-const menu=['管理概览','审批中心','应用管理','资源管理','资源包管理','组织架构','角色与权限','开发空间','运行记录','用量与费用','审计日志','平台设置']
+const menu=['管理概览','审批中心','应用管理','资源管理','插件管理','资源包管理','组织架构','用户分组','角色与权限','开发空间','运行记录','用量与费用','审计日志','平台设置']
 const categories={
   '应用管理':['全部','智能体','工作台'],'资源管理':['模型','技能','工具','知识','工作流','MCP','连接器'],
-  '资源包管理':['运行包','导入记录'],'组织架构':['用户管理','部门管理','用户分组'],
+  '组织架构':['用户管理','部门管理'],
   '运行记录':['智能体','工作台','任务执行'],'平台设置':['外观设置','连接与通知','平台扩展'],
 }
 try{
@@ -24,6 +24,18 @@ try{
   for(const name of menu){
     await link(nav,name).click()
     await page.getByRole('heading',{name,exact:true}).first().waitFor()
+    if(name==='插件管理'||name==='资源包管理'){
+      const plugin=name==='插件管理'
+      assert.equal(new URL(page.url()).hash.split('?')[0],plugin?'#/admin/plugins':'#/admin/business-assets')
+      assert.equal(await nav.locator('.selected').getAttribute('aria-label'),name)
+      assert.equal(await tabs.count(),0)
+      const action=plugin?'导入插件':'导入资产'
+      await page.locator('main').getByRole('button',{name:action,exact:true}).click()
+      const dialog=page.locator('.el-dialog:visible')
+      await dialog.getByText(action,{exact:true}).first().waitFor()
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({state:'hidden'})
+    }
     console.log(name, await tabs.locator('a').allInnerTexts())
     await shot(name)
     for (const label of categories[name]||[]){

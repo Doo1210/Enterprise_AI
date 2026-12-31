@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import PanelToggleIcon from '@/components/PanelToggleIcon.vue'
-import { ElDropdown, ElDropdownMenu, ElDropdownItem, ElMessageBox } from 'element-plus'
+import { ElDropdown, ElDropdownMenu, ElDropdownItem } from 'element-plus'
+import { promptObjectName } from './objectName'
 import { Search, ChevronRight, Pin, PinOff, Plus, X, FolderOpen, Ellipsis, PencilLine, AtSign, FolderMinus, FolderInput } from 'lucide-vue-next'
 import { useBuilder } from './store'
 import { developmentKinds, kinds, type Resource, type Kind } from './objects'
@@ -22,15 +23,10 @@ function toggle(kind:Kind) {
   else folded.value.add(kind)
 }
 async function nameObject(kind:Kind,o?:Resource) {
-  const title=kinds[kind].title
-  const result=await ElMessageBox.prompt(title+'名称',o?'重命名':'新建'+title,{
-    inputValue:o?.config.name||'',inputPlaceholder:'输入'+title+'名称',
-    inputValidator:value=>!value?.trim()?'请输入名称':value.trim().length>40?'名称不能超过 40 个字符':
-      b.w.objects.some(item=>item!==o&&item.kind===kind&&item.config.name===value.trim())?'名称已存在':true,
-  }).catch(()=>undefined)
-  if(!result) return
-  if(o) b.rename(o,result.value.trim())
-  else {query.value='';folded.value.delete(kind);b.create(kind,result.value.trim())}
+  const name=await promptObjectName(kind,o)
+  if(!name) return
+  if(o) b.rename(o,name)
+  else {query.value='';folded.value.delete(kind);b.create(kind,name)}
 }
 function action(o:Resource,key:string) {
   if(key==='rename') return nameObject(o.kind,o)

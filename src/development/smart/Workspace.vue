@@ -5,6 +5,7 @@ import { storeToRefs } from 'pinia'
 import { FolderOpen, Maximize2, Minimize2, Check, ClipboardList, GitCompare, GitFork, Plus, X, RotateCcw, Play, Compass, Terminal, FileBox, MessageSquare } from 'lucide-vue-next'
 import EditorDock from './EditorDock.vue'
 import { codingDiff } from '../stores/codingWorkbench'
+import { useAppDebug } from '../debug/store'
 import { useBuilder } from './store'
 import { kinds, referenceOnly, type Kind } from './objects'
 import ObjectEditor from './ObjectEditor.vue'
@@ -16,7 +17,10 @@ const {s,w,active,target,agentWorkbench}=storeToRefs(b)
 defineProps<{directory:boolean;sidebar:boolean}>()
 const emit=defineEmits<{directory:[]; chat:[]; quote:[text:string,path?:string,offset?:number]; pick:[]}>()
 const editor=ref<InstanceType<typeof ObjectEditor | typeof CodePane>>()
+const debug=useAppDebug()
 function run(){
+  const app=target.value
+  if(app?.kind==='agents'||(app?.kind==='apps'&&!editor.value))return debug.launch(app)
   if(editor.value) editor.value.run()
   else b.debug(target.value)
 }

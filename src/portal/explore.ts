@@ -8,6 +8,7 @@ export interface AppCard extends NavEntry {
   color: string
   assistant?: string
   installed?: boolean
+  requestId?: string
 }
 
 export const examples: Record<string,string> = {

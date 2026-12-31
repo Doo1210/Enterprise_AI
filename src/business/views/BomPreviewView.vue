@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput, ElDialog } from 'element-plus'
 import DetailBreadcrumbs from '@/business/components/DetailBreadcrumbs.vue'
 import { computed, ref } from 'vue'
 import {
@@ -13,8 +14,14 @@ import {
   clearResult, files, runComparison, type Difference, type PreviewSession,
 } from '@/business/stores/bomPreview'
 
-const props = defineProps<{ runtime: PreviewSession }>()
+const props = defineProps<{ runtime: PreviewSession; embedded?: boolean }>()
+const emit = defineEmits<{ compared: [duration: number] }>()
 const session = props.runtime
+function compare() {
+  const start = performance.now()
+  runComparison(session, !props.embedded)
+  emit('compared', performance.now() - start)
+}
 const view = computed(() => session.display)
 const counts = computed(() => (['新增', '修改', '删除'] as const).map(type =>
   ({ type, count: session.result?.filter(row => row.type === type).length ?? 0 })))
@@ -38,7 +45,7 @@ function swap() {
   const original = session.base
   session.base = session.target
   session.target = original
-  if (session.result) runComparison(session)
+  if (session.result) compare()
   else clearResult(session)
 }
 function exportDiff() {
@@ -57,13 +64,13 @@ function exportDiff() {
 
 <template>
   <section class="page page-surface page-with-control-inset bom" :class="{ compact: view.compact }">
-    <PageHeader :title="view.title">
+    <PageHeader v-if="!embedded" :title="view.title">
       <template #after-title>
         <PluginDebugBadge v-if="session.debugging" :version="session.version" />
       </template>
     </PageHeader>
 
-    <div v-if="!session.debugging || session.panel !== 'full'" class="page-body compare-body">
+    <div v-if="embedded || !session.debugging || session.panel !== 'full'" class="page-body compare-body">
       <div class="sources">
         <template v-for="(side, i) in sides" :key="side.key">
           <button v-if="i" class="icon-button swap" aria-label="交换两份清单" title="交换两份清单" @click="swap">
@@ -89,7 +96,7 @@ function exportDiff() {
             </template>
           </el-dropdown>
         </template>
-        <button class="theme-primary compare" @click="runComparison(session)"><GitCompareArrows :size="16" />{{ view.compareLabel }}</button>
+        <button class="theme-primary compare" @click="compare"><GitCompareArrows :size="16" />{{ view.compareLabel }}</button>
       </div>
 
       <template v-if="session.result">
@@ -134,7 +141,7 @@ function exportDiff() {
       <div v-else class="empty"><GitCompareArrows :size="26" />清单已更换，点击「开始对比」查看差异。</div>
     </div>
 
-    <PluginDebugPanel v-if="session.debugging" :session="session" />
+    <PluginDebugPanel v-if="session.debugging&&!embedded" :session="session" />
     <el-dialog :model-value="!!detail" title="物料差异" append-to-body width="min(440px, 94vw)" @close="detail = undefined">
       <template #header="{titleId,close}">
         <DetailBreadcrumbs :parent="{label:view.title,action:close}" :title="detail?.name || '物料差异'" :title-id="titleId" heading="h2"/>

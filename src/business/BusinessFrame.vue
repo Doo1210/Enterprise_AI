@@ -42,7 +42,7 @@ const tabs=computed<Destination[]>(()=>{
 })
 const parent=computed(()=>{
   const id=section.value
-  if(id==='conversation')return shell.platform==='studio'?'/release':'/work/chat'
+  if(id==='conversation')return shell.platform==='studio'?'/applications':'/work/chat'
   if(id==='employees')return shell.platform==='admin' ? '' : '/apps?type=智能体'
   if(id==='workspace')return ''
   if(id==='catalog')return shell.platform==='studio'?'/smart':'/resources'

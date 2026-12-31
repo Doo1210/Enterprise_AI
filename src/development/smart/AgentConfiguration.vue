@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import { liveLabel } from '../lifecycle/channels'
 import { computed, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElSelect, ElSlider, ElSwitch } from 'element-plus'
+import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSlider, ElSwitch } from 'element-plus'
 import { ArrowUpRight, Play, Sparkles } from 'lucide-vue-next'
 import PageHeader from '@/business/components/PageHeader.vue'
 import AssistantIconPicker from '@/business/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/business/components/AssistantIdField.vue'
 import { usePlatformStore } from '@/business/stores/platform'
 import { useBuilder } from './store'
-import { check, type Resource } from './objects'
+import { useAppDebug } from '../debug/store'
+import { type Resource } from './objects'
 import { agentSections, categories, agentIcon } from './agentProfile'
+import DetailActions from '../lifecycle/DetailActions.vue'
 import Bindings from './Bindings.vue'
 
 const props = defineProps<{ item:Resource; home:RouteLocationRaw }>()
@@ -19,7 +22,8 @@ const platform = usePlatformStore()
 const c = computed(() => props.item.config)
 const readonly = computed(() => !b.directory.edit)
 const dirty = computed(() => b.dirty(props.item))
-const section = ref('基本信息')
+const debug=useAppDebug()
+const section = ref(debug.find(props.item.id)?.section||'基本信息')
 const category = computed(() => categories.find((_,i) => agentSections[i+2].label === section.value))
 const models = computed(() => new Set([c.value.model,...platform.availableComposerModels.map(m=>m.name)]))
 const descriptions: Record<string,string> = {
@@ -27,12 +31,6 @@ const descriptions: Record<string,string> = {
   人格:'描述智能体的角色、做事方式和回复风格。',
   记忆:'设置智能体在多轮对话中使用上下文的方式。',
   高级设置:'调整模型生成回复时的随机性。',
-}
-function debug() {
-  b.recordDebug(props.item)
-  const issue = check(props.item)||b.grantIssue(c.value.enterpriseRefs)
-  if (issue) ElMessage.warning(issue)
-  else ElMessage.success('模拟调试通过，已检查 '+(c.value.refs.length+(c.value.enterpriseRefs?.length??0))+' 个直接引用。')
 }
 function save() {
   if (!readonly.value && dirty.value) b.save(props.item)
@@ -43,13 +41,17 @@ function save() {
   <section class="page-surface page-with-control-inset configuration-page" aria-label="智能体配置"
     @keydown.ctrl.s.prevent="save" @keydown.meta.s.prevent="save">
     <PageHeader :title="c.name || '未命名智能体'" :parent="{label:'应用开发',to:home}">
-      <template #actions>
+      <template #after-title>
+        <span v-if="item&&liveLabel(b.quality.channels,item)" class="lc-live">{{liveLabel(b.quality.channels,item)}}</span>
         <span class="save-status" :class="{dirty}" aria-live="polite">{{ readonly?'只读配置':dirty?'未保存':'已保存' }}</span>
-        <template v-if="!readonly">
-          <ElButton :icon="Sparkles" @click="emit('smart')">在智能开发中打开</ElButton>
-          <ElButton :icon="Play" @click="debug">调试</ElButton>
-          <ElButton type="primary" :disabled="!dirty" @click="save">保存</ElButton>
-        </template>
+      </template>
+      <template v-if="!readonly" #actions>
+        <ElButton class="open-smart" aria-label="在智能开发中打开" title="在智能开发中打开" @click="emit('smart')">
+          <Sparkles :size="14"/><span>在智能开发中打开</span>
+        </ElButton>
+        <ElButton :icon="Play" @click="debug.launch(item,section)">调试</ElButton>
+        <ElButton :disabled="!dirty" @click="save">保存</ElButton>
+        <DetailActions :item="item"/>
       </template>
     </PageHeader>
     <div class="page-body configuration-layout">
@@ -119,6 +121,16 @@ function save() {
 </template>
 <style scoped src="../../business/configurationLayout.css"></style>
 <style scoped>
+.open-smart span { margin-left:5px }
+@container (max-width:900px) {
+  .open-smart span { display:none }
+}
+@container (max-width:360px) {
+  .lc-live { display:none }
+}
+@container (max-width:550px) {
+  .configuration-page :deep(.page-toolbar-controls > .el-button) { padding-inline:8px; font-size:13px }
+}
 .grant-issue { color:var(--el-color-danger);font-size:13px }
 .divider { margin-top:6px; padding-top:6px; border-top:1px solid var(--line) }
 .save-status,.counter { color:var(--muted); font-size:12px; white-space:nowrap }

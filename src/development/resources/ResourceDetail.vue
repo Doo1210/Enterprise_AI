@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRoute, useRouter } from 'vue-router'
 import { computed, ref } from 'vue'
 import { ElButton, ElInput, ElMessage } from 'element-plus'
 import { Pencil, Play, Sparkles } from 'lucide-vue-next'
@@ -16,6 +17,10 @@ import { categories, field, sections, version, type Category } from './details'
 const props=defineProps<{item:Resource;parent:DetailBreadcrumbParent;editing:boolean;editLabel:string}>()
 const emit=defineEmits<{edit:[];view:[];open:[id:string];smart:[]}>()
 const b=useBuilder()
+const route=useRoute(),router=useRouter()
+function versions(){
+  router.push({path:route.path,query:{...route.query,edit:undefined,section:'versions'}})
+}
 const o=computed(()=>props.item)
 const c=computed(()=>o.value.config)
 const skill=computed(()=>skillFiles(c.value))
@@ -49,6 +54,7 @@ function save(){
     @keydown.ctrl.s.prevent="save" @keydown.meta.s.prevent="save">
     <PageHeader :title="title" :parent="parent">
       <template #actions>
+        <ElButton @click="versions">版本管理</ElButton>
         <span class="skill-grant">{{ b.directory.edit?version(o):'只读' }}</span>
         <template v-if="b.directory.edit">
           <ElButton v-if="!referenceOnly(o.kind)" :icon="Sparkles" @click="emit('smart')">在智能开发中打开</ElButton>
@@ -81,6 +87,7 @@ function save(){
   <AssetDetailPage v-else :title="title" :parent="parent" :directory="directory" :description="c.description"
     :facts="facts" :references="references" :sections="detail" :can-edit="b.directory.edit" :notice="tested" class="detail-scroll">
     <template #actions>
+      <ElButton @click="versions">版本管理</ElButton>
       <template v-if="b.directory.edit">
         <ElButton v-if="!referenceOnly(o.kind)" :icon="Sparkles" @click="emit('smart')">在智能开发中打开</ElButton>
         <ElButton v-if="o.kind!=='knowledge'" :icon="Play" @click="debug">{{ o.kind==='connectors'?'测试连接':'调试' }}</ElButton>

@@ -23,7 +23,12 @@ export function createNavList(title: '智能体' | '工作台', catalog: Compute
   const legacyKey = 'enterpriseai.portal.sidebar.' + title
   const key = computed(() => legacyKey + '.' + memberId.value)
   const preferences = shallowRef(load(key.value, legacyKey, defaultLimit))
-  watch(key, next => { preferences.value = load(next, legacyKey, defaultLimit) }, { flush: 'sync' })
+  // 临时入口不计入固定数量和启动偏好，切换账号时清空。
+  const temporary = reactive(new Set<string>())
+  watch(key, next => {
+    temporary.clear()
+    preferences.value = load(next, legacyKey, defaultLimit)
+  }, { flush: 'sync' })
   const removed = computed(() => catalog.value.filter(item =>
     item.id !== fixedId && preferences.value.removed.includes(item.id)))
   // Resolve IDs against the current catalog, including newly granted workbenches.
@@ -43,21 +48,32 @@ export function createNavList(title: '智能体' | '工作台', catalog: Compute
   const limit = computed(() => Math.min(entries.value.length, configuredLimit.value))
   const visible = computed(() => entries.value.slice(0, limit.value))
   const more = computed(() => entries.value.slice(limit.value))
+  const displayed = computed(() => {
+    const overflow = new Map(more.value.map(item => [item.id, item]))
+    const items = [...visible.value]
+    for (const id of temporary) {
+      const item = overflow.get(id)
+      if (item) items.push(item)
+    }
+    return items
+  })
+  const remaining = computed(() => more.value.filter(item => !temporary.has(item.id)))
   function save(ids: string[], count: number, removedIds: string[]) {
     const available = new Set(catalog.value.map(item => item.id))
     const unavailable = preferences.value.removed.filter(id => !available.has(id))
     const removed = [...unavailable, ...removedIds].filter(id => id !== fixedId)
+    for (const id of removed) temporary.delete(id)
     preferences.value = { ids, removed, limit: Math.max(fixedId ? 1 : 0, count) }
     try { localStorage.setItem(key.value, JSON.stringify(preferences.value)) } catch { /* Keep in memory. */ }
   }
-  function addToSidebar(id: string) {
-    if (!removed.value.some(item => item.id === id)) return false
-    const ids = entries.value.map(item => item.id)
-    const count = Math.max(configuredLimit.value, fixedId ? 2 : 1)
-    ids.splice(count - 1, 0, id)
-    save(ids, count, removed.value.filter(item => item.id !== id).map(item => item.id))
-    return true
+  function reveal(id: string) {
+    if (removed.value.some(item => item.id === id)) {
+      // 恢复到列表末尾，保留用户已固定的项目和排序。
+      const ids = [...entries.value.map(item => item.id), id]
+      save(ids, configuredLimit.value, removed.value.filter(item => item.id !== id).map(item => item.id))
+    }
+    if (more.value.some(item => item.id === id)) temporary.add(id)
   }
-  return reactive({ addToSidebar, title, fixedId, defaultLimit, configuredLimit, catalog, entries, removed, limit, visible, more, save })
+  return reactive({ reveal, displayed, remaining, title, fixedId, defaultLimit, configuredLimit, catalog, entries, removed, limit, visible, more, save })
 }
 export type NavList = ReturnType<typeof createNavList>

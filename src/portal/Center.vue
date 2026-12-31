@@ -2,9 +2,11 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElDialog, ElMessage, ElOption, ElSelect } from 'element-plus'
-import { ChevronDown, CircleArrowRight, Download, MessageCircleMore, Plus, SearchX, Sparkles } from 'lucide-vue-next'
+import { Bot, PanelsTopLeft, ClipboardList, ChevronDown, CircleArrowRight, Download, MessageCircleMore, SearchX, Sparkles } from 'lucide-vue-next'
 import { usePlatformStore } from '@/business/stores/platform'
-import { workAgent } from './catalog'
+import { workAgent,agents,boards,boardRank,isBuiltinAgent } from './catalog'
+import {useApplicationAccess,portalId} from '@/business/stores/applicationAccess'
+import ApplicationRequests from './ApplicationRequests.vue'
 import { boardKey, useWorkbenchVersions } from './workbenchVersions'
 import { usePortal } from './store'
 import { examples, scenes, type AppCard, type AppType } from './explore'
@@ -45,15 +47,26 @@ const pending=computed(()=>{
   return portal.allBoards.find(board=>board.id===id)
 })
 const platform = usePlatformStore()
-const hidden = computed(() => new Set([
-  ...platform.workbenches.filter(b=>b.hiddenFromExplore).map(b=>boardKey('work/workbenches/'+b.id)),
-  ...platform.assistants.filter(a=>a.scope==='organization' && a.hiddenFromExplore).map(a=>a.id),
-]))
+const access=useApplicationAccess()
+const requests=ref<InstanceType<typeof ApplicationRequests>>()
+watch(()=>route.query.denied,denied=>{if(denied)ElMessage.warning('当前账号暂无此应用的使用权限')},{immediate:true})
+const hidden = computed(()=>new Set([...access.hidden].map(id=>platform.workbenches.some(b=>b.id===id)?boardKey('work/workbenches/'+id):id)))
 const groups=computed(()=>{
   const catalog:AppCard[]=[
     ...portal.allAgents.map(a=>({...a,type:'智能体' as const})),
     ...portal.allBoards.map(b=>({...b,type:'工作台' as const,installed:versions.isInstalled(b.id)||simulated.value.has(b.id)})),
   ]
+  for(const app of access.catalog){
+    if(!access.eligible(app.id))continue
+    const type=app.type==='工作台'?'工作台':'智能体'
+    const id=portalId(app.id,type)
+    const board=type==='工作台'?boards.find(b=>'workbench/'+b.id===id):undefined
+    const seed=type==='智能体'?agents.find(a=>a.id===id):board
+    const origin=type==='工作台' ? board?.origin ?? '企业发布' : (isBuiltinAgent(id)?'平台内置':'企业发布')
+    const index=seed&&type==='智能体'?agents.findIndex(a=>a.id===id):catalog.length
+    catalog.splice(index,0,{type,id,name:app.name,desc:app.description,origin,
+      color:seed?.color||'#4964b9',icon:seed?.icon||(type==='工作台'?PanelsTopLeft:Bot),requestId:app.id})
+  }
   if(demo.scene==='many'){
     const agents=catalog.filter(a=>a.origin!=='平台内置'&&a.type==='智能体')
     for(const area of ['华东','华南','西南','华北','海外','总部']){
@@ -71,7 +84,7 @@ const groups=computed(()=>{
     if(hidden.value.has(item.type==='工作台' ? item.id : workAgent(item.id))) continue
     if(item.origin!=='平台内置'&&(demo.scene==='builtin'||(demo.scene==='single'&&item!==first)))continue
     if(appType.value && item.type!==appType.value)continue
-    if(item.type==='工作台' && status.value && item.installed!==(status.value==='installed'))continue
+    if(item.type==='工作台' && status.value && (item.requestId||item.installed!==(status.value==='installed')))continue
     const group=item.origin==='平台内置'?sections[1]:sections[0]
     if(words.length){
       const text=[item.name,item.desc,item.type,item.origin,group.name,
@@ -81,10 +94,11 @@ const groups=computed(()=>{
     group.items.push(item)
   }
   return sections.filter(group=>group.items.length).map(({name,items})=>{
-    if(appType.value)return {name,items}
+    if(appType.value==='智能体')return {name,items}
+    const boards=items.filter(item=>item.type==='工作台').sort((a,b)=>boardRank(a.id)-boardRank(b.id))
+    if(appType.value==='工作台')return {name,items:boards}
     // Alternate types so both are discoverable in the first three rows.
     const agents=items.filter(item=>item.type==='智能体')
-    const boards=items.filter(item=>item.type==='工作台')
     const mixed:AppCard[]=[]
     for(let i=0;i<Math.max(agents.length,boards.length);i++){
       if(agents[i])mixed.push(agents[i])
@@ -136,15 +150,6 @@ async function toggleGroup(key:string,event:MouseEvent){
   if(event.detail===0)firstNew?.querySelector<HTMLElement>('.launch')?.focus({preventScroll:true})
   firstNew?.scrollIntoView({block:'nearest'})
 }
-function sidebar(item: AppCard) {
-  return item.type === '智能体' ? portal.agentNav : portal.boardNav
-}
-function canAdd(item: AppCard) {
-  return !demo.scene && sidebar(item).removed.some(entry => entry.id === item.id)
-}
-function addToSidebar(item: AppCard) {
-  if (sidebar(item).addToSidebar(item.id)) ElMessage.success('已将「' + item.name + '」添加到侧边栏')
-}
 function cancelInstall() {
   pendingId.value=''
   if(route.path==='/apps' && route.query.install)update({install:undefined})
@@ -189,6 +194,9 @@ function target(item:AppCard){
 <template>
   <ResourceDirectory v-model:search="search" class="explore" title="应用探索" placeholder="搜索应用"
     :tabs="tabs" tabs-label="应用类型" :active="appType" :category="route.fullPath+demo.scene" @select="filter">
+    <template #shortcut>
+      <button class="directory-shortcut" @click="requests?.history()"><ClipboardList :size="16"/>我的申请</button>
+    </template>
     <template #filter>
       <ElSelect v-if="appType==='工作台'" class="status-filter filter-field" aria-label="安装状态" placeholder="全部状态"
         :model-value="status" :teleported="false" :clearable="!!status" @update:model-value="value=>update({status:value||undefined})">
@@ -205,7 +213,17 @@ function target(item:AppCard){
             class="workspace-card resource-card-elevated" :style="{'--app-color':item.color}" :data-resource-kind="item.type==='智能体'?'助理':'工作台'">
             <div class="card-heading">
               <span class="card-icon"><component :is="item.icon" :size="24"/></span>
-              <button v-if="item.type==='工作台' && !item.installed" class="launch" aria-label="安装" :aria-description="item.name" @click="pendingId=item.id">
+              <button v-if="item.requestId" class="launch" @click="requests?.open(item.requestId)">
+                <span class="card-title-line">
+                  <strong class="card-name" :title="item.name">{{ item.name }}</strong>
+                  <span v-if="!appType" class="app-type">{{ item.type }}</span>
+                </span>
+                <span class="card-description">{{ item.desc }}</span>
+                <span class="apply" :class="{waiting:access.latest(item.requestId)?.status==='pending'}">{{
+                  access.latest(item.requestId)?.status==='pending'?'审批中':access.latest(item.requestId)?.status==='rejected'?'重新申请':'申请使用'
+                }}</span>
+              </button>
+              <button v-else-if="item.type==='工作台' && !item.installed" class="launch" aria-label="安装" :aria-description="item.name" @click="pendingId=item.id">
                 <span class="card-title-line">
                   <strong class="card-name" :title="item.name">{{ item.name }}</strong>
                   <span v-if="!appType" class="app-type">{{ item.type }}</span>
@@ -231,9 +249,6 @@ function target(item:AppCard){
                 <span v-if="item.type==='智能体'" class="action" title="开始对话" aria-hidden="true"><MessageCircleMore :size="28"/></span>
                 <span v-else class="action" title="使用工作台" aria-hidden="true"><CircleArrowRight :size="28"/></span>
               </RouterLink>
-              <button v-if="canAdd(item)" class="action add" title="添加到侧边栏" aria-label="添加到侧边栏" @click="addToSidebar(item)">
-                <Plus :size="16"/>
-              </button>
             </div>
           </article>
         </div>
@@ -254,6 +269,7 @@ function target(item:AppCard){
       </div>
     </div>
   </ResourceDirectory>
+  <ApplicationRequests ref="requests" @install="pendingId=$event"/>
   <ElDialog :model-value="!!pending" title="安装工作台"
     width="min(400px,94vw)" align-center append-to-body @update:model-value="open=>{if(!open && pending)cancelInstall()}">
     <p v-if="pending">安装后将直接打开「{{ pending.name }}」。</p>
@@ -301,7 +317,7 @@ function target(item:AppCard){
   width:48px;height:48px;border-radius:13px;
   border:1px solid color-mix(in srgb,var(--app-color) 12%,transparent)
 }
-/* The launch target spans the card. Management controls sit above it. */
+/* The launch target spans the card. */
 .workspace-card .card-heading { position:static;flex:1;gap:13px }
 .workspace-card .card-title-line { align-items:center;min-width:0;gap:8px }
 .app-type {
@@ -320,11 +336,12 @@ function target(item:AppCard){
 .workspace-card .card-description { color:var(--muted);line-height:20px;block-size:1lh;pointer-events:none }
 .action { position:relative;z-index:1;display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;color:var(--text-secondary) }
 .launch .action { grid-area:1 / 2 / 3 / 3;align-self:center;width:40px;height:40px }
-.action.install,.action.add { color:var(--link) }
-.launch:has(+ .add) { column-gap:44px }
-.action.add { position:absolute;inset-inline-end:calc(var(--card-end) + 46px) }
+.apply{grid-area:1/2/3/3;align-self:center;white-space:nowrap;font-size:13px;font-weight:500;color:var(--accent);background:var(--soft);padding:7px 10px;border-radius:8px}
+.apply.waiting{color:var(--muted);background:var(--surface-muted)}
+@container (max-width:380px){.apply{padding-inline:5px;font-size:12px}}
+.action.install { color:var(--link) }
 .launch:is(:hover,:focus-visible) .card-name { color:var(--accent) }
-.launch:is(:hover,:focus-visible) .action,.add:hover { color:var(--accent);background:var(--soft) }
+.launch:is(:hover,:focus-visible) .action { color:var(--accent);background:var(--soft) }
 .p-empty { display:grid;justify-items:center;gap:12px }
 .p-empty h2 { font-size:16px;color:var(--text) }
 @container (max-width:950px){

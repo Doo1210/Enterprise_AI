@@ -9,6 +9,7 @@ import PageHeader from './SpaceHeader.vue'
 import type { Space } from './store'
 import ListPagination from '@/business/components/ListPagination.vue'
 import { useListPaging } from '@/business/useListPaging'
+import GroupMembers from './GroupMembers.vue'
 import SpaceFilter from './SpaceFilter.vue'
 
 const props=defineProps<{managed?:Space}>()
@@ -30,7 +31,8 @@ const adding=ref(false)
 const picked=ref<string[]>([])
 const search=ref('')
 const role=ref<Role>('开发成员')
-const choices=roles.slice(1)
+const appoint=computed(()=>!!props.managed||d.owner)
+const choices=computed(()=>roles.slice(appoint.value?1:2))
 const matches=(id:string,term:string)=>{
   const u=d.people.get(id)
   return [d.nameOf(id),u?.department,u?.loginName].join(' ').toLowerCase().includes(term.trim().toLowerCase())
@@ -46,7 +48,7 @@ const available=computed(()=>{
   return matrix.filter(action=>rights[action.key])
 })
 const paging=useListPaging({directory:()=>space.id+'/members',rows:true,total:()=>members.value.length,filters:()=>[query.value,roleFilter.value,tab.value]})
-const canChange=(m:Member)=>canManage.value&&(props.managed||m.id!==d.me)&&m.role!==roles[0]
+const canChange=(m:Member)=>canManage.value&&(props.managed||m.id!==d.me)&&m.role!==roles[0]&&(appoint.value||m.role!=='空间管理员')
 function add(){
   d.add(picked.value,role.value,props.managed)
   adding.value=false
@@ -139,7 +141,8 @@ function change(e:Event,id:string){
     <div class="space-ui">
       <p class="sp-note">可添加已获开发平台访问权限的企业成员。</p>
       <div class="sp-flex sp-controls"><label class="sp-search"><Search :size="15"/><input v-model="search" placeholder="搜索可添加的成员"/></label>
-        <select v-model="role" aria-label="添加为"><option v-for="r in choices" :key="r">{{ r }}</option></select></div>
+        <select v-model="role" aria-label="添加为" @change="picked=[]"><option v-for="r in choices" :key="r">{{ r }}</option></select></div>
+      <GroupMembers v-if="adding&&role!=='空间管理员'" v-model="picked" :exclude="space.members.map(m=>m.id)"/>
       <div class="sp-list">
         <label v-for="u in candidates" :key="u.id" class="sp-item"><input v-model="picked" type="checkbox" :value="u.id" :aria-label="u.name"/><span class="sp-avatar">{{ u.initials }}</span><div class="sp-grow"><strong>{{ u.name }}</strong><small>{{ u.loginName }} · {{ u.department }}</small></div></label>
         <p v-if="!candidates.length" class="sp-empty">{{ search?'没有匹配成员':'当前没有更多可添加的开发成员' }}</p>

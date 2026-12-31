@@ -60,7 +60,7 @@ async function logout() {
   }
 }
 function keyboard(e: KeyboardEvent) {
-  if (route.name === 'login' || route.name === 'help' || confirmingLogout.value) return
+  if (route.name === 'login' || route.name === 'help' || route.name === 'studio-experience' || confirmingLogout.value) return
   if (e.key === 'Escape' && !settings.value && !picker.value && !search.value) {
     if (!sideNav.value?.closePopovers()) shell.mobileOpen = false
   }
@@ -84,7 +84,7 @@ onUnmounted(() => {
   <ElConfigProvider :locale="zhCn">
     <DemoStatus v-if="demo?.statusOnly && (route.name === 'login' || route.name === 'help')"/>
     <component v-else-if="route.name === 'login'" :is="route.meta.frame" />
-    <RouterView v-else-if="route.name === 'help'" />
+    <RouterView v-else-if="route.name === 'help' || route.name === 'studio-experience'" :key="route.fullPath"/>
     <div v-else class="shell" :class="{ compact: shell.compact && !mobile }">
       <button v-if="mobile" ref="menuTrigger" class="menu-trigger" aria-label="切换导航菜单"
         aria-controls="sidebar" :aria-expanded="shell.mobileOpen" :inert="shell.mobileOpen" @click="shell.mobileOpen = true">

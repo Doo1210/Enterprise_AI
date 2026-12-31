@@ -11,11 +11,20 @@ import { usePlatformStore, type ResourceAssignmentSource } from '@/business/stor
 import AdminCapabilityCardActions from './AdminCapabilityCardActions.vue'
 import AdminGroupAccessImpact from './AdminGroupAccessImpact.vue'
 import AdminResourceGrantSummary from './AdminResourceGrantSummary.vue'
+import SpaceGrantEditor from '@/development/spaces/SpaceGrantEditor.vue'
+import { useSpaces } from '@/development/spaces/store'
+import { useOrganizationAdminStore } from '@/business/stores/organizationAdmin'
+import ApplicationPolicyDialog from './ApplicationPolicyDialog.vue'
 import MemberPermissionDialog from './MemberPermissionDialog.vue'
 
 const props = defineProps<{ resourceId: string; open: boolean; via: ResourceAssignmentSource; allowUpgrade?: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [] }>()
 const platform = usePlatformStore()
+const policyOpen=ref(false)
+const editor=ref<InstanceType<typeof SpaceGrantEditor>>()
+const spaces=useSpaces()
+const org=useOrganizationAdminStore()
+const developmentId=computed(()=>via.value==='admin'&&org.isAdmin&&spaces.enterpriseItems.has(props.resourceId)?props.resourceId:undefined)
 const via = computed(() => props.via === 'admin-mcp' ? 'admin' : props.via)
 
 const base = ref<ResourceGrant[]>([])
@@ -195,7 +204,7 @@ async function save() {
 </script>
 
 <template>
-  <MemberPermissionDialog v-if="open" :key="resourceId + ':' + platform.currentUser.id" :open="open" v-model:edits="edits"
+  <MemberPermissionDialog v-if="open" :development-id="developmentId" :development-dirty="editor?.dirty" :key="resourceId + ':' + platform.currentUser.id" :open="open" v-model:edits="edits"
     :title="readOnlyModel ? '查看权限' : '管理授权'" :object-name="target?.item.name"
     :directory="directory" :owner-id="owner?.id" :original-rows="originalRows" :levels="levels"
     :allow-everyone="canShareWithEveryone"
@@ -203,6 +212,9 @@ async function save() {
     :show-quota="showQuota" :allow-restore="allowRestore"
     :editor-keys="['detail', 'type', 'tab', 'authorization', 'memberResourceId']"
     @update:open="emit('update:open', $event)" @restore="restoreDismissed" @save="save">
+    <template #development>
+      <SpaceGrantEditor ref="editor" v-if="developmentId" :item-id="developmentId" @close="emit('update:open',false)"/>
+    </template>
     <template v-if="!upgrade" #readonly>
       <el-empty v-if="!canManageSharing" :description="upgradeRequired ? '请先升级授权版本，再管理授权范围' : '当前账号已无权管理此资源授权'" :image-size="66" />
       <div v-else class="grant-overview">
@@ -211,6 +223,10 @@ async function save() {
       </div>
     </template>
     <template #notes>
+      <div v-if="via==='admin' && org.isAdmin && (target?.kind==='workbench'||(target?.kind==='assistant'&&target.item.scope==='organization'))" class="grant-policy">
+        <span>使用方式 · {{ platform.applicationAccess.rules[resourceId]?.mode||'直接使用' }}</span>
+        <el-button link type="primary" :disabled="dirty" @click="policyOpen=true">设置使用方式</el-button>
+      </div>
       <div v-if="upgrade && target" class="grant-upgrade">
         <span>当前授权版本为 v{{ upgrade.authorizedVersion }}。升级至 v{{ upgrade.bundle.version }} 后可修改授权名单。</span>
         <AdminCapabilityCardActions :id="resourceId" :name="target.item.name" :bundle="upgrade.bundle"
@@ -236,9 +252,12 @@ async function save() {
       </div>
     </template>
   </MemberPermissionDialog>
+  <ApplicationPolicyDialog v-if="policyOpen" :id="resourceId" @close="policyOpen=false"/>
+
 </template>
 
 <style scoped>
+.grant-policy{display:flex;justify-content:space-between;align-items:center;background:var(--surface-subtle,#f6f8fa);padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px}
 .grant-overview { overflow: auto; }
 .grant-upgrade {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 12px;

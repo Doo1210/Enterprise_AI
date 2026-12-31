@@ -78,8 +78,8 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
 <template>
   <section class="page-surface page-with-control-inset list-page packages" aria-label="资源包管理">
     <template v-if="!route.params.id">
-      <PageHeader admin-tabs title="资源包管理">
-        <template #actions><el-button type="primary" :icon="Upload" @click="dialog?.start()">批量导入资源</el-button></template>
+      <PageHeader title="资源包管理">
+        <template #actions><el-button type="primary" :icon="Upload" @click="dialog?.start()">导入资产</el-button></template>
         <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
           <el-input v-model="keyword" class="filter-field admin-list-search" :prefix-icon="Search" aria-label="搜索资产包" placeholder="搜索包名称、标识或资源" clearable />
           <el-select v-model="status" class="filter-field admin-list-select" placeholder="导入状态"

@@ -18,6 +18,7 @@ export function rolePermissions(personal:boolean){
     {name:personal?'修改空间简介':'维护空间设置与成员',key:'manage'},
     {name:'管理发布权限',key:'manage',team:true},
     {name:'查看用量与操作日志',key:'manage'},
+    {name:'任免空间管理员',key:'owner',team:true},
     {name:'转让和删除团队空间',key:'owner',team:true},
   ] as const
   return actions.filter(action=>!personal||!('team' in action))

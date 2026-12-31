@@ -78,7 +78,7 @@ function dragEnd() { dragging.value = target.value = -1 }
                 <button :aria-label="'下移'+item.name" :disabled="index===rows.length-1" @click="move(index,index+1)"><ChevronDown :size="15"/></button>
               </span>
             </ElTooltip>
-            <ElTooltip placement="top" :show-after="300" :enterable="false" content="从侧栏移除，可在「应用探索」中重新添加。">
+            <ElTooltip placement="top" :show-after="300" :enterable="false" content="从侧栏移除。在「应用探索」中再次打开时，菜单会自动恢复。">
               <button class="remove" :aria-label="'移除'+item.name" @click="remove(index)"><X :size="15"/></button>
             </ElTooltip>
           </template>

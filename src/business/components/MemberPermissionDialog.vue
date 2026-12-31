@@ -16,6 +16,8 @@ const props = defineProps<{
   open: boolean
   title: string
   objectName?: string
+  developmentId?: string
+  developmentDirty?: boolean
   directory: GrantDirectory
   originalRows: PermissionRow<P>[]
   levels: readonly P[]
@@ -32,12 +34,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; save: []; restore: [id: string] }>()
 const edits = defineModel<MemberEdits<P>>('edits', { required: true })
+const development=ref(false)
 const showPicker = ref(false)
 const search = ref('')
 const selected = ref(new Set<string>())
 const undo = shallowRef<MemberEdits<P>>()
 const dirty = computed(() => props.open && edits.value.size > 0)
-const bulkChange = computed(() => props.open && edits.value.size >= 2)
+const bulkChange = computed(() => props.open && (edits.value.size >= 2||!!props.developmentDirty))
 const { beforeClose, confirmDiscard } = useUnsavedChanges(bulkChange, props.editorKeys)
 const addLabel = computed(() => props.workspace ? '新增成员' : '新增授权')
 const removeLabel = computed(() => props.workspace ? '移除' : '撤回')
@@ -176,7 +179,12 @@ async function cancel() {
         <span :title="objectName">{{ objectName }}</span>
       </div>
     </template>
-    <slot v-if="readOnly && $slots.readonly" name="readonly" />
+    <div v-if="developmentId" class="grant-tabs">
+      <button :class="{active:!development}" :disabled="developmentDirty" :title="developmentDirty?'请先保存开发授权变更':''" @click="development=false">使用授权</button>
+      <button :class="{active:development}" :disabled="dirty" :title="dirty?'请先保存使用授权变更':''" @click="development=true">开发授权</button>
+    </div>
+    <slot v-if="developmentId&&development" name="development"/>
+    <slot v-else-if="readOnly && $slots.readonly" name="readonly" />
     <template v-else>
       <slot name="notes" />
       <div class="grant-body" :class="{ expanded: showPicker, compact: readOnly && workspace && originalRows.length <= 5 }">
@@ -275,7 +283,7 @@ async function cancel() {
       </div>
       <slot name="details" />
     </template>
-    <template #footer>
+    <template v-if="!development" #footer>
       <el-button v-if="readOnly" @click="cancel">关闭</el-button>
       <div v-else class="grant-footer">
         <div aria-live="polite">
@@ -311,6 +319,10 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 </style>
 
 <style scoped>
+.grant-tabs{display:flex;gap:24px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.grant-tabs button{font-size:14px;padding:4px 0 10px;color:var(--muted);border-bottom:2px solid transparent}
+.grant-tabs .active{color:var(--accent);border-color:currentColor;font-weight:600}
+.grant-tabs button:disabled{opacity:.55;cursor:not-allowed}
 .grant-title, .grant-toolbar, .grant-footer, .grant-selection, .grant-person, .grant-quota {
   display: flex; align-items: center; gap: 10px;
 }

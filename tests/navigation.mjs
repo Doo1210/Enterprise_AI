@@ -219,11 +219,11 @@ try {
   assert.deepEqual(await studioNav.locator('.nav-group').evaluateAll(groups =>
     groups.map(group => [...group.querySelectorAll('a')].map(link => link.querySelector('span').innerText.trim()))
   ), [
-    ['智能开发'], ['应用开发','扩展开发','评测中心','版本与发布'],
+    ['智能开发'], ['应用开发','评测中心','发布管理'],
     ['模型','技能','工具','知识','工作流','MCP','连接器'],
     ['空间设置','成员与权限','用量统计','操作日志'],
   ])
-  assert.equal(await studioNav.getByRole('link',{name:'扩展开发',exact:true}).locator('.nav-badge').count(),0)
+  assert.equal(await studioNav.getByRole('link',{name:'扩展开发',exact:true}).count(),0)
   await page.getByRole('button',{name:'切换开发空间'}).click()
   await page.getByText('研发中心',{exact:true}).click()
   await page.locator('#sidebar').getByText('工作流',{exact:true}).click()

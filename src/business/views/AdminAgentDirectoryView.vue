@@ -76,7 +76,7 @@ const paging = useListPaging({
   <section v-else-if="route.name==='admin-workflows' && admin.isAdmin" class="page-surface page-with-control-inset">
     <PageHeader admin-tabs title="工作流" />
     <el-empty description="工作流扩展尚未启用">
-      <RouterLink class="el-button el-button--primary" to="/admin/plugins/plugin-sample-workflow">前往资源包管理</RouterLink>
+      <RouterLink class="el-button el-button--primary" to="/admin/plugins/plugin-sample-workflow">前往插件管理</RouterLink>
     </el-empty>
   </section>
 </template>

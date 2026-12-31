@@ -54,8 +54,8 @@ export const managementPermissions = [
   ...organizationMenus,
   ...resourceMenus.map(({ id, name }) => ({ id, name, description: ['assistant', 'model', 'skill', 'mcp', 'knowledge'].includes(id)
     ? '配置企业' + name + '并管理适用授权。' : '查阅' + name + '目录并管理适用授权。' })),
-  { id: 'platform', name: '运行包', description: '导入、安装与维护插件。' },
-  { id: 'assets', name: '批量导入与记录', description: '导入业务资产包并查看导入记录。' },
+  { id: 'platform', name: '插件管理', description: '导入、安装与维护插件。' },
+  { id: 'assets', name: '资源包管理', description: '导入业务资产包并查看导入记录。' },
 ] as const
 
 // 旧角色的目录与运行权限仍可读取，新角色按实际菜单选择。
@@ -81,7 +81,7 @@ export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
     { name: '应用管理', menus: resourceMenus.filter(m => m.id === 'assistant' || m.id === 'workbench') },
     { name: '资源管理', menus: [...resourceMenus.filter(m => ['model','skill','tool','mcp','connector'].includes(m.id)), ...directories] },
     { name: '组织与权限', menus: [...organizationMenus] },
-    { name: '资源包管理', menus: managementPermissions.filter(item => item.id === 'platform' || item.id === 'assets') },
+    { name: '资产管理', menus: managementPermissions.filter(item => item.id === 'platform' || item.id === 'assets') },
     { name: '平台扩展', menus: resourceMenus.filter(m => m.id === 'extension' || m.id === 'session-extension') },
   ]
 }

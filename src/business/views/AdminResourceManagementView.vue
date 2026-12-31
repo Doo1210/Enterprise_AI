@@ -56,6 +56,7 @@ const { field } = useAdminListQuery()
 const query = field('q')
 
 interface Row {
+  studio?: Resource['studio']
   id: string
   name: string
   icon?: string
@@ -361,11 +362,12 @@ function discoveryOpen(id: string) {
           :class="mode === 'tools' ? 'admin-tool-groups tool-catalog-groups' : 'admin-resource-grid'" :aria-label="`${title}目录`">
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
-              kind="助理" :assistant-icon-id="row.icon" :status="row.bindingStatus" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
+              kind="助理" :assistant-icon-id="row.icon" :status="row.bindingStatus" :detail="row.studio?undefined:assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
               :unavailable-reason="row.bindingStatus === '已停用' ? undefined : row.pending">
+              <template v-if="row.studio" #subtitle><small class="muted">{{ row.studio.spaceName }} · {{ row.studio.view.tag }}</small></template>
               <template #actions>
-                <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="管理授权" :name="row.name" @click="openPermissions(row)" />
-                <AssistantCardAction kind="configure" :name="row.name" text="配置"
+                <AssistantCardAction v-if="platform.canDistributeResource(row.id)"  kind="grant" text="管理授权" :name="row.name" @click="openPermissions(row)" />
+                <AssistantCardAction v-if="!row.studio" kind="configure" :name="row.name" text="配置"
                   :secondary="platform.canDistributeResource(row.id)" :to="assistantConfiguration(row)" />
                 <AdminAssistantConversation :assistant-id="row.id" :name="row.name" icon-only />
               </template>
@@ -447,6 +449,7 @@ function discoveryOpen(id: string) {
               :status="adminCardStatus(row.status, row.authorization?.pendingMemberIds.length)"
               :unavailable-reason="row.connection?.status === '异常' ? row.connection.lastError : undefined"
               :authorized-count="platform.bundleAuthorizedMemberIds(row.id).length">
+              <template v-if="row.studio" #subtitle><small class="muted">{{ row.studio.spaceName }}</small></template>
               <template v-if="canOperate" #more>
                 <AdminCapabilityMenu application :id="row.id" :name="row.name" :manage="() => openPermissions(row)" />
               </template>
